@@ -1288,9 +1288,9 @@
         ${discountBadgeHtml(item)}
         ${Number(item.asking_price) >= RARE_THRESHOLD ? `<span class="badge badge-rare">RARE</span>` : ""}
         <span class="list-row-title">${escapeHtml(item.title)}</span>
+        ${item.quantity > 1 ? `<span class="qty-note">${item.quantity} in stock</span>` : ""}
         ${priceHtml(item)}
         <span class="status ${item.status}">${item.status === "available" ? "" : item.status.toUpperCase()}</span>
-        ${item.quantity > 1 ? `<span class="qty-note">${item.quantity} in stock</span>` : ""}
         <button type="button" class="btn-link" data-details="${item.id}">Details</button>
         <button type="button" class="btn secondary" data-add-cart="${item.id}" style="padding:0.2rem 0.6rem;font-size:0.75rem;margin-top:0;">Add to Cart</button>
       `;
