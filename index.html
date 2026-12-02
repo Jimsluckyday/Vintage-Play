@@ -914,14 +914,18 @@
       const pickerEl = document.getElementById("subcatPicker");
       const toggleEl = document.getElementById("subcatToggle");
       const bodyEl = document.getElementById("subcatBody");
-      let brands = currentCategoryBrands();
+      // On the main page the blue "Shop by system" button is there by default too (Video Games is the flagship),
+      // so it lists the Video Games systems there; picking one jumps into Video Games (see onPick below).
+      const onMain = activeCategory === "all";
+      const pickerCat = onMain ? "games" : activeCategory;
+      let brands = onMain ? brandsForCategory("games") : currentCategoryBrands();
       // With Consoles or Games chosen, only list the platforms that have that kind of item.
-      if (activeKind) brands = brands.filter((b) => allItems.some((i) => i.category === activeCategory && brandMatches(i, b.slug) && kindMatches(i) && makerMatches(i)));
+      if (activeKind) brands = brands.filter((b) => allItems.some((i) => i.category === pickerCat && brandMatches(i, b.slug) && kindMatches(i) && makerMatches(i)));
       // Movies / Music already have one button per format above the list, so the dropdown would be a duplicate.
-      const usesDropdown = categoryUsesDropdown(activeCategory) && brands.length > 0 && !FORMAT_PILL_CATEGORIES.includes(activeCategory);
+      const usesDropdown = (onMain || categoryUsesDropdown(activeCategory)) && brands.length > 0 && !FORMAT_PILL_CATEGORIES.includes(activeCategory);
       // Big categories (Video Games: dozens of systems) get a "Shop by system" button in the top row, right after Rare Finds;
       // every other category keeps the small dropdown above its search box.
-      const bigCategory = usesDropdown && currentCategoryBrands().filter((b) => allItems.some((i) => i.category === activeCategory && brandMatches(i, b.slug))).length >= 12;
+      const bigCategory = usesDropdown && (onMain ? brands : currentCategoryBrands()).filter((b) => allItems.some((i) => i.category === pickerCat && brandMatches(i, b.slug))).length >= 12;
       const rareBtn = document.querySelector("#filters > button.rare-finds");
       if (bigCategory && rareBtn) rareBtn.after(pickerEl);
       else document.getElementById("listToolbar").prepend(pickerEl);
@@ -933,17 +937,17 @@
         ? activeBrand === "__none__"
           ? "Other / Uncategorized"
           : brands.find((b) => b.slug === activeBrand)?.label || "Filter by subcategory"
-        : kindAllLabel();
+        : onMain ? `All ${categoryLabel("games")}` : kindAllLabel();
       toggleEl.textContent = bigCategory
         ? (activeBrand ? `System: ${currentLabel} ▾` : "Shop by system ▾")
         : `${currentLabel} ▾`;
 
-      const totalCount = allItems.filter((i) => i.category === activeCategory && kindMatches(i) && makerMatches(i)).length;
-      const otherCount = allItems.filter((i) => i.category === activeCategory && !i.brand && kindMatches(i) && makerMatches(i)).length;
-      const allLabel = kindAllLabel();
+      const totalCount = allItems.filter((i) => i.category === pickerCat && kindMatches(i) && makerMatches(i)).length;
+      const otherCount = allItems.filter((i) => i.category === pickerCat && !i.brand && kindMatches(i) && makerMatches(i)).length;
+      const allLabel = onMain ? `All ${categoryLabel("games")}` : kindAllLabel();
       const allBtn = `<button type="button" class="subcat-picker-item" data-searchable data-brand-slug="">${escapeHtml(allLabel)} <span class="subcat-picker-count">(${totalCount})</span></button>`;
       const otherBtn = `<button type="button" class="subcat-picker-item" data-searchable data-brand-slug="__none__">Other / Uncategorized <span class="subcat-picker-count">(${otherCount})</span></button>`;
-      bodyEl.innerHTML = allBtn + buildBrandPickerSectionHtml(brands, null, activeCategory) + (otherCount || !activeKind ? otherBtn : "");
+      bodyEl.innerHTML = allBtn + buildBrandPickerSectionHtml(brands, null, pickerCat) + (otherCount || !activeKind ? otherBtn : "");
     }
 
     wireSubcatPicker({
@@ -953,6 +957,15 @@
       searchId: "subcatSearch",
       bodyId: "subcatBody",
       onPick: (brandSlug) => {
+        if (activeCategory === "all") {
+          // From the main page: jump into Video Games with that system (or all of Video Games) selected.
+          activeCategory = "games";
+          resetDrilldown();
+          activeBrand = brandSlug || null;
+          renderFilters();
+          renderGrid();
+          return;
+        }
         activeBrand = brandSlug || null;
         renderGrid();
       },
