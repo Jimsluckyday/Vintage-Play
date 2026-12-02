@@ -504,6 +504,8 @@
         options.splice(at + 1, 0, { slug: "__consoles__", label: "Consoles", consoles: true });
       }
 
+      // The system dropdown may be sitting in this row (see renderSubcatPicker); park it back so it survives the rebuild.
+      document.getElementById("listToolbar").prepend(document.getElementById("subcatPicker"));
       filtersEl.innerHTML = "";
       options.forEach((opt) => {
         const btn = document.createElement("button");
@@ -839,7 +841,6 @@
       const pill = (kind, label) =>
         `<button type="button" data-kind="${kind}" class="${(activeKind || "") === kind ? "active" : ""}">${label}</button>`;
       el.innerHTML =
-        pill("", `All ${escapeHtml(categoryLabel(activeCategory))}`) +
         pill("consoles", `Consoles (${nConsoles})`) +
         pill("games", `Games (${nGames})`) +
         extraCounts.map(({ t, n }) => pill(escapeHtml(t.slug), `${escapeHtml(t.label)} (${n})`)).join("");
@@ -893,7 +894,8 @@
     document.getElementById("kindSwitch").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-kind]");
       if (!btn) return;
-      activeKind = btn.dataset.kind || null;
+      // No separate "All" pill: clicking the highlighted one again goes back to everything.
+      activeKind = btn.dataset.kind && btn.dataset.kind !== activeKind ? btn.dataset.kind : null;
       activeMaker = null;
       activeBrand = null;
       activeLetter = null;
@@ -916,10 +918,14 @@
       if (activeKind) brands = brands.filter((b) => allItems.some((i) => i.category === activeCategory && brandMatches(i, b.slug) && kindMatches(i) && makerMatches(i)));
       // Movies / Music already have one button per format above the list, so the dropdown would be a duplicate.
       const usesDropdown = categoryUsesDropdown(activeCategory) && brands.length > 0 && !FORMAT_PILL_CATEGORIES.includes(activeCategory);
+      // Big categories (Video Games: dozens of systems) get a "Shop by system" button in the top row, right after Rare Finds;
+      // every other category keeps the small dropdown above its search box.
+      const bigCategory = usesDropdown && currentCategoryBrands().filter((b) => allItems.some((i) => i.category === activeCategory && brandMatches(i, b.slug))).length >= 12;
+      const rareBtn = document.querySelector("#filters > button.rare-finds");
+      if (bigCategory && rareBtn) rareBtn.after(pickerEl);
+      else document.getElementById("listToolbar").prepend(pickerEl);
       pickerEl.hidden = !usesDropdown;
       if (!usesDropdown) return;
-      // Big categories (Video Games: dozens of systems) get a bold "Shop by system" button at the very top of the filters.
-      const bigCategory = currentCategoryBrands().filter((b) => allItems.some((i) => i.category === activeCategory && brandMatches(i, b.slug))).length >= 12;
       pickerEl.classList.toggle("prominent", bigCategory);
 
       const currentLabel = activeBrand
@@ -928,7 +934,7 @@
           : brands.find((b) => b.slug === activeBrand)?.label || "Filter by subcategory"
         : kindAllLabel();
       toggleEl.textContent = bigCategory
-        ? `Shop by system: ${activeBrand ? currentLabel : "All systems"} ▾`
+        ? (activeBrand ? `System: ${currentLabel} ▾` : "Shop by system ▾")
         : `${currentLabel} ▾`;
 
       const totalCount = allItems.filter((i) => i.category === activeCategory && kindMatches(i) && makerMatches(i)).length;

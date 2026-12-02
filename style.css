@@ -82,7 +82,7 @@ main {
   margin-bottom: 1.5rem;
 }
 
-.filters button {
+.filters > button {
   background: var(--bg-card);
   color: var(--ink);
   border: 2px solid var(--ink);
@@ -93,7 +93,7 @@ main {
   cursor: pointer;
 }
 
-.filters button.active {
+.filters > button.active {
   background: var(--mustard);
   border-color: var(--ink);
   color: var(--ink);
@@ -101,13 +101,13 @@ main {
 
 /* Stays purple whether selected or not -- the point is to stand out from the
    ordinary category pills at a glance, not to blend in until clicked. */
-.filters button.rare-finds {
+.filters > button.rare-finds {
   background: var(--rare-purple);
   border-color: var(--rare-purple);
   color: #fff;
 }
 
-.filters button.rare-finds.active {
+.filters > button.rare-finds.active {
   background: var(--rare-purple);
   border-color: var(--ink);
   color: #fff;
@@ -1494,13 +1494,13 @@ header { position: relative; }
   margin-bottom: 1rem;
 }
 
-.filters button.new-listings {
+.filters > button.new-listings {
   background: var(--teal);
   border-color: var(--teal);
   color: #fff;
 }
 
-.filters button.new-listings.active {
+.filters > button.new-listings.active {
   background: var(--teal);
   border-color: var(--ink);
   color: #fff;
@@ -1656,20 +1656,23 @@ header { position: relative; }
   margin: 0;
 }
 
-/* Bold "Shop by system" button for big categories (Video Games) */
-.subcat-picker.prominent {
-  display: block;
-  margin-bottom: 0.85rem;
-}
+/* "Shop by system" dropdown for big categories (Video Games): sits in the top row right after Rare Finds,
+   in its own blue so the colourful buttons stand out together. */
+.filters { position: relative; }
+.filters > .subcat-picker { position: static; display: inline-block; margin-bottom: 0; }
 .subcat-picker.prominent .subcat-picker-toggle {
-  background: var(--teal);
+  background: #2b63b8;
+  border-color: #2b63b8;
   color: #fff;
-  font-size: 1.05rem;
-  font-weight: 800;
-  padding: 0.65rem 1.4rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding: 0.4rem 1rem;
   max-width: 100%;
-  box-shadow: 3px 3px 0 var(--ink);
 }
-.subcat-picker.prominent .subcat-picker-panel {
-  width: 360px;
+.subcat-picker.prominent .subcat-picker-toggle:hover { background: #244f93; }
+.filters > .subcat-picker .subcat-picker-panel {
+  left: 0;
+  top: calc(100% + 0.4rem);
+  width: 380px;
+  max-width: calc(100vw - 2rem);
 }
