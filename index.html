@@ -77,7 +77,7 @@
       <div class="section" style="padding:0;margin:0.75rem 0;">
         <h3 style="font-size:0.95rem;margin:0 0 0.5rem;">How to Pay</h3>
         <div class="pay-option" id="cardPayOption" hidden>
-          <span>Debit / credit card<br><small style="font-weight:400;">Local pickup orders, paid now on Square's secure page</small></span>
+          <span>Debit / credit card<br><small style="font-weight:400;">Local pickup orders, paid now securely using Squareup.com</small></span>
           <button class="btn" id="cartCardBtn" style="margin-top:0;padding:0.3rem 0.7rem;font-size:0.8rem;">Pay by card</button>
         </div>
         <div class="pay-option">
@@ -2316,7 +2316,7 @@
         document.getElementById("cartName").focus();
         return;
       }
-      if (!confirm("Card payment is for LOCAL PICKUP in Brampton, ON (we'll contact you to set a time).\n\nNeed it shipped? Cancel and use Send Order Request instead.\n\nContinue to Square's secure checkout?")) return;
+      if (!confirm("Card payment is for LOCAL PICKUP in Brampton, ON (we'll contact you to set a time).\n\nNeed it shipped? Cancel and use Send Order Request instead.\n\nContinue to the secure Squareup.com checkout?")) return;
 
       btn.disabled = true;
       statusEl.textContent = "Opening secure checkout...";
