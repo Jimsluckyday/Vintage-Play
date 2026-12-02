@@ -286,10 +286,10 @@
 
       const tx = cardX + cardS + 34, tw2 = W - 40 - tx; g.textAlign = "left";
       const l1 = fitOne(g, "SCAN TO SHOP", '{s}px "Alfa Slab One"', tw2, 46), l2 = fitOne(g, SITE_SHORT, '{s}px "Alfa Slab One"', tw2, 40), midY = cardY + cardS / 2;
-      const s3 = fitOne(g, "Online shop  •  Shipping across Canada", "800 {s}px Nunito", tw2, 26), blockH = l1 + l2 + s3 + 22, top = midY - blockH / 2;
+      const s3 = fitOne(g, "Online only for now  •  Shipping across Canada", "800 {s}px Nunito", tw2, 26), blockH = l1 + l2 + s3 + 22, top = midY - blockH / 2;
       g.fillStyle = INK; g.font = `${l1}px "Alfa Slab One"`; g.fillText("SCAN TO SHOP", tx, top + l1 * 0.85);
       g.fillStyle = RED; g.font = `${l2}px "Alfa Slab One"`; g.fillText(SITE_SHORT, tx, top + l1 + 8 + l2 * 0.85);
-      g.fillStyle = "#555"; g.font = `800 ${s3}px Nunito`; g.fillText("Online shop  •  Shipping across Canada", tx, top + l1 + l2 + 22 + s3 * 0.8);
+      g.fillStyle = "#555"; g.font = `800 ${s3}px Nunito`; g.fillText("Online only for now  •  Shipping across Canada", tx, top + l1 + l2 + 22 + s3 * 0.8);
       $("fmtHint").textContent = F.label + " • uses " + Math.min(PLACE.length, selected.length) + " of " + PLACE.length + " picture spots";
     }
 
@@ -333,7 +333,7 @@
 
     // ---------- caption ----------
     function captionText() {
-      return `Remember these? Retro video games, comics, toys and collectibles, hand-picked and shipped across Canada from our online-only shop (no storefront, everything is at ${SITE_SHORT}). New finds added all the time!\n\nTap the link in our bio or visit ${SITE_SHORT} to see everything we have in stock. Message us any time, bundle deals welcome.\n\n#retrogaming #vintagegames #nintendo #sega #playstation #comicbooks #vintagetoys #transformers #collectibles #retrocollector #brampton #ontario`;
+      return `Remember these? Retro video games, comics, toys and collectibles, hand-picked and shipped across Canada from our online shop (we're online only for now, and everything is at ${SITE_SHORT}). New finds added all the time!\n\nTap the link in our bio or visit ${SITE_SHORT} to see everything we have in stock. Message us any time, bundle deals welcome.\n\n#retrogaming #vintagegames #nintendo #sega #playstation #comicbooks #vintagetoys #transformers #collectibles #retrocollector #brampton #ontario`;
     }
 
     // ---------- wiring ----------
