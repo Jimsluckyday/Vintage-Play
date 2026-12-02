@@ -1063,6 +1063,48 @@ button {
   color: var(--ink);
 }
 
+/* Rare Finds page controls (50 per page) */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.pager[hidden] {
+  display: none;
+}
+
+.pager-count {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.pager-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.pager .pager-btn {
+  margin-top: 0;
+  padding: 0.45rem 0.8rem;
+  min-width: 2.4rem;
+}
+
+.pager .pager-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.pager-gap {
+  font-weight: 700;
+  padding: 0 0.2rem;
+}
+
 .btn-row {
   display: flex;
   gap: 0.5rem;
