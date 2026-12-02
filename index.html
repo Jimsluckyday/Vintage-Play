@@ -138,11 +138,6 @@
       </div>
     </div>
     <div class="list-toolbar" id="listToolbar">
-      <div class="system-panel" id="systemPanel" hidden></div>
-      <div class="kind-switch" id="kindSwitch" hidden></div>
-      <div class="kind-switch maker-switch" id="makerSwitch" hidden></div>
-      <div class="kind-switch" id="formatSwitch" hidden></div>
-      <p class="kind-hint" id="kindHint" hidden></p>
       <div class="subcat-picker" id="subcatPicker" hidden>
         <button type="button" class="subcat-picker-toggle" id="subcatToggle"></button>
         <div class="subcat-picker-panel" id="subcatPanel" hidden>
@@ -150,6 +145,10 @@
           <div class="subcat-picker-body" id="subcatBody"></div>
         </div>
       </div>
+      <div class="kind-switch" id="kindSwitch" hidden></div>
+      <div class="kind-switch maker-switch" id="makerSwitch" hidden></div>
+      <div class="kind-switch" id="formatSwitch" hidden></div>
+      <p class="kind-hint" id="kindHint" hidden></p>
       <input type="text" id="itemSearch" placeholder="Search titles..." />
       <select id="sortSelect">
         <option value="title">Title (A-Z)</option>
@@ -461,7 +460,6 @@
 
     function resetDrilldown() {
       activeBrand = null;
-      systemPanelOpen = false;
       activeItemType = null;
       activeKind = null;
       activeMaker = null;
@@ -819,90 +817,8 @@
       renderGrid();
     });
 
-    // Big categories (Video Games: 36 systems) get a "Shop by system" panel: every system is a visible
-    // button, grouped by maker, instead of hiding behind a small dropdown. Once a system is chosen the panel
-    // folds into a one-line "System: X  [Change system]" bar.
-    const SYSTEM_PANEL_MIN_BRANDS = 12;
-    const SYSTEM_GROUP_ORDER = ["Nintendo", "Sony", "Sega", "Microsoft", "Atari"];
-    let systemPanelOpen = false;
-    function renderSystemPanel() {
-      const el = document.getElementById("systemPanel");
-      const pickerEl = document.getElementById("subcatPicker");
-      const pseudo = activeCategory === "all" || activeCategory === RARE_SLUG || activeCategory === NEWLIST_SLUG;
-      const inCatAll = pseudo ? [] : allItems.filter((i) => i.category === activeCategory);
-      const catBrands = pseudo ? [] : currentCategoryBrands();
-      const liveBrands = catBrands.filter((b) => inCatAll.some((i) => brandMatches(i, b.slug)));
-      if (pseudo || liveBrands.length < SYSTEM_PANEL_MIN_BRANDS) {
-        el.hidden = true;
-        systemPanelOpen = false;
-        return;
-      }
-      pickerEl.hidden = true; // the panel replaces the small dropdown for this category
-      const inCat = inCatAll.filter((i) => kindMatches(i) && makerMatches(i));
-      const chip = (slug, label, n, on) =>
-        `<button type="button" data-system="${escapeHtml(slug)}" class="${on ? "active" : ""}">${escapeHtml(label)} <span class="system-count">${n}</span></button>`;
-      if (activeBrand && !systemPanelOpen) {
-        const b = activeBrand === "__none__" ? null : ALL_BRANDS.find((x) => x.slug === activeBrand);
-        const label = b ? brandTagLabel(b.slug) || b.label : "Other / Uncategorized";
-        el.innerHTML =
-          `<div class="system-bar"><span class="system-bar-label">System:</span> <strong>${escapeHtml(label)}</strong>` +
-          `<button type="button" class="btn-link" data-system-change="1">Change system</button>` +
-          `<button type="button" class="btn-link" data-system="">Show all systems</button></div>`;
-        el.hidden = false;
-        return;
-      }
-      const groups = {};
-      liveBrands.forEach((b) => {
-        const n = inCat.filter((i) => brandMatches(i, b.slug)).length;
-        if (!n) return;
-        const g = b.group_label || "Other";
-        (groups[g] = groups[g] || []).push({ b, n });
-      });
-      // A maker with just one system (Coleco, Mattel...) folds into "Other" so the panel stays short.
-      Object.keys(groups).forEach((g) => {
-        if (g !== "Other" && groups[g].length === 1 && !SYSTEM_GROUP_ORDER.includes(g)) {
-          (groups["Other"] = groups["Other"] || []).push(groups[g][0]);
-          delete groups[g];
-        }
-      });
-      const otherN = inCat.filter((i) => !i.brand).length;
-      if (otherN) (groups["Other"] = groups["Other"] || []).push({ b: { slug: "__none__", label: "Other / Uncategorized" }, n: otherN });
-      const names = Object.keys(groups).sort((x, y) => {
-        const ix = SYSTEM_GROUP_ORDER.indexOf(x), iy = SYSTEM_GROUP_ORDER.indexOf(y);
-        if (x === "Other") return 1;
-        if (y === "Other") return -1;
-        if (ix !== -1 || iy !== -1) return (ix === -1 ? 99 : ix) - (iy === -1 ? 99 : iy);
-        return x.localeCompare(y);
-      });
-      el.innerHTML =
-        `<div class="system-head"><strong>Shop by system</strong>` +
-        chip("", `All ${categoryLabel(activeCategory)}`, inCat.length, !activeBrand) + `</div>` +
-        names.map((g) =>
-          `<div class="system-group"><span class="system-group-name">${escapeHtml(g)}</span><div class="system-chips">` +
-          groups[g].sort((x, y) => x.b.label.localeCompare(y.b.label, undefined, { numeric: true })).map(({ b, n }) => chip(b.slug, b.label, n, activeBrand === b.slug)).join("") +
-          `</div></div>`
-        ).join("");
-      el.hidden = false;
-    }
-
-    document.getElementById("systemPanel").addEventListener("click", (e) => {
-      const change = e.target.closest("[data-system-change]");
-      if (change) {
-        systemPanelOpen = true;
-        renderGrid();
-        return;
-      }
-      const btn = e.target.closest("[data-system]");
-      if (!btn) return;
-      activeBrand = btn.dataset.system || null;
-      activeLetter = null;
-      systemPanelOpen = false;
-      renderGrid();
-    });
-
     function renderKindSwitch() {
       renderFormatSwitch();
-      renderSystemPanel();
       const el = document.getElementById("kindSwitch");
       const hint = document.getElementById("kindHint");
       const makerEl = document.getElementById("makerSwitch");
@@ -998,16 +914,22 @@
       let brands = currentCategoryBrands();
       // With Consoles or Games chosen, only list the platforms that have that kind of item.
       if (activeKind) brands = brands.filter((b) => allItems.some((i) => i.category === activeCategory && brandMatches(i, b.slug) && kindMatches(i) && makerMatches(i)));
-      const usesDropdown = categoryUsesDropdown(activeCategory) && brands.length > 0;
+      // Movies / Music already have one button per format above the list, so the dropdown would be a duplicate.
+      const usesDropdown = categoryUsesDropdown(activeCategory) && brands.length > 0 && !FORMAT_PILL_CATEGORIES.includes(activeCategory);
       pickerEl.hidden = !usesDropdown;
       if (!usesDropdown) return;
+      // Big categories (Video Games: dozens of systems) get a bold "Shop by system" button at the very top of the filters.
+      const bigCategory = currentCategoryBrands().filter((b) => allItems.some((i) => i.category === activeCategory && brandMatches(i, b.slug))).length >= 12;
+      pickerEl.classList.toggle("prominent", bigCategory);
 
       const currentLabel = activeBrand
         ? activeBrand === "__none__"
           ? "Other / Uncategorized"
           : brands.find((b) => b.slug === activeBrand)?.label || "Filter by subcategory"
         : kindAllLabel();
-      toggleEl.textContent = `${currentLabel} ▾`;
+      toggleEl.textContent = bigCategory
+        ? `Shop by system: ${activeBrand ? currentLabel : "All systems"} ▾`
+        : `${currentLabel} ▾`;
 
       const totalCount = allItems.filter((i) => i.category === activeCategory && kindMatches(i) && makerMatches(i)).length;
       const otherCount = allItems.filter((i) => i.category === activeCategory && !i.brand && kindMatches(i) && makerMatches(i)).length;
