@@ -140,6 +140,7 @@
     <div class="list-toolbar" id="listToolbar">
       <div class="kind-switch" id="kindSwitch" hidden></div>
       <div class="kind-switch maker-switch" id="makerSwitch" hidden></div>
+      <div class="kind-switch" id="formatSwitch" hidden></div>
       <p class="kind-hint" id="kindHint" hidden></p>
       <div class="subcat-picker" id="subcatPicker" hidden>
         <button type="button" class="subcat-picker-toggle" id="subcatToggle"></button>
@@ -781,7 +782,43 @@
 
     // "All Video Games | Consoles | Games" pills, shown only once a console is actually for sale,
     // plus a one-line nudge between a console and its games (and back).
+    // Movies and Music mix formats that shoppers treat as separate shelves (DVD / VHS / Blu-ray,
+    // CD / 8-Track), so those categories get one pill per format above the list: choosing one
+    // shows only that format, with its own A-Z bar and pages. "All" keeps the mixed view.
+    const FORMAT_PILL_CATEGORIES = ["movies", "music"];
+    function renderFormatSwitch() {
+      const el = document.getElementById("formatSwitch");
+      if (!FORMAT_PILL_CATEGORIES.includes(activeCategory)) {
+        el.hidden = true;
+        return;
+      }
+      const inCat = allItems.filter((i) => i.category === activeCategory);
+      const formats = currentCategoryBrands()
+        .map((b) => ({ b, n: inCat.filter((i) => brandMatches(i, b.slug)).length }))
+        .filter((x) => x.n > 0)
+        .sort((x, y) => y.n - x.n);
+      if (formats.length < 2) {
+        el.hidden = true;
+        return;
+      }
+      const pill = (slug, label) =>
+        `<button type="button" data-format="${escapeHtml(slug)}" class="${(activeBrand || "") === slug ? "active" : ""}">${label}</button>`;
+      el.innerHTML =
+        pill("", `All ${escapeHtml(categoryLabel(activeCategory))} (${inCat.length})`) +
+        formats.map(({ b, n }) => pill(b.slug, `${escapeHtml(b.label)} (${n})`)).join("");
+      el.hidden = false;
+    }
+
+    document.getElementById("formatSwitch").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-format]");
+      if (!btn) return;
+      activeBrand = btn.dataset.format || null;
+      activeLetter = null;
+      renderGrid();
+    });
+
     function renderKindSwitch() {
+      renderFormatSwitch();
       const el = document.getElementById("kindSwitch");
       const hint = document.getElementById("kindHint");
       const makerEl = document.getElementById("makerSwitch");
