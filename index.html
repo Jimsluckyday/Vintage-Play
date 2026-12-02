@@ -152,7 +152,7 @@
       <select id="sortSelect">
         <option value="title">Title (A-Z)</option>
         <option value="price-asc">Price: Low to High</option>
-        <option value="price-desc">Price: High to Low</option>
+        <option value="price-desc" selected>Price: High to Low</option>
       </select>
       <div class="letter-bar" id="letterBar"></div>
     </div>
@@ -197,10 +197,10 @@
     <div class="grid" id="brandGrid" hidden></div>
     <button class="btn secondary" id="treeBackBtn" hidden style="margin:0 0 1rem;"></button>
     <div class="category-tree" id="categoryTree" hidden></div>
-    <nav class="pager" id="rarePagerTop" aria-label="Rare Finds pages" hidden></nav>
+    <nav class="pager" id="listPagerTop" aria-label="Page navigation" hidden></nav>
     <div class="grid" id="grid"></div>
-    <nav class="pager" id="rarePagerBottom" aria-label="Rare Finds pages" hidden></nav>
     <div class="list-rows" id="listRows"></div>
+    <nav class="pager" id="listPagerBottom" aria-label="Page navigation" hidden></nav>
     <p class="empty-note" id="emptyNote" hidden>No items found.</p>
   </main>
 
@@ -356,12 +356,12 @@
     let activeMaker = null;
     let searchTerm = "";
     let activeLetter = null;
-    // Rare Finds is shown 50 to a page; the page number resets to 1 whenever the
-    // view (search text, letter) changes, tracked through rarePageKey.
-    const RARE_PAGE_SIZE = 50;
-    let rarePage = 1;
-    let rarePageKey = "";
-    let activeSort = "title";
+    // Every item list (Rare Finds included) is shown 50 to a page; the page number resets to 1 whenever the
+    // view changes, tracked through listPageKey.
+    const LIST_PAGE_SIZE = 50;
+    let listPage = 1;
+    let listPageKey = "";
+    let activeSort = "price-desc";
 
     // "Rare Finds" is a pseudo-category (not a real row in the categories
     // table) -- picking it shows a flat, price-sorted list spanning every
@@ -990,9 +990,9 @@
       const emptyNote = document.getElementById("emptyNote");
 
       document.getElementById("newListSection").hidden = true;
-      // Rare Finds page controls only show while Rare Finds is open (renderRarePager turns them on).
-      document.getElementById("rarePagerTop").hidden = true;
-      document.getElementById("rarePagerBottom").hidden = true;
+      // Page controls only show on a flat item list (renderListPager turns them on).
+      document.getElementById("listPagerTop").hidden = true;
+      document.getElementById("listPagerBottom").hidden = true;
       if (activeCategory === NEWLIST_SLUG) {
         // Photo-free "latest listings" view: hide every other layout and let it draw itself.
         categoryGridEl.hidden = true;
@@ -1174,28 +1174,33 @@
 
       emptyNote.hidden = items.length > 0;
 
+      // 50 items per page everywhere, so a growing catalog never turns into
+      // endless scrolling. Any change of view (category, publisher, search,
+      // letter, sort) starts back on page 1.
+      const viewKey = [activeCategory, activeBrand || "", activeItemType || "", searchTerm.trim().toLowerCase(), activeLetter || "", isRareView ? "" : activeSort].join("|");
+      if (viewKey !== listPageKey) {
+        listPageKey = viewKey;
+        listPage = 1;
+      }
+      const pagedTotal = (n) => {
+        const totalPages = Math.max(1, Math.ceil(n / LIST_PAGE_SIZE));
+        listPage = Math.min(Math.max(1, listPage), totalPages);
+        return { totalPages, startIdx: (listPage - 1) * LIST_PAGE_SIZE };
+      };
+
       // Rare Finds renders as photo-tile cards (like New Arrivals) rather
       // than the compact text rows -- more visually eye-catching for a
       // section whose whole point is to draw attention to standout items.
       if (isRareView) {
-        // 50 items per page so a growing Rare Finds list doesn't turn into
-        // endless scrolling. A different search/letter starts back on page 1.
-        const viewKey = `${searchTerm.trim().toLowerCase()}|${activeLetter || ""}`;
-        if (viewKey !== rarePageKey) {
-          rarePageKey = viewKey;
-          rarePage = 1;
-        }
-        const totalPages = Math.max(1, Math.ceil(items.length / RARE_PAGE_SIZE));
-        rarePage = Math.min(Math.max(1, rarePage), totalPages);
-        const startIdx = (rarePage - 1) * RARE_PAGE_SIZE;
+        const { totalPages, startIdx } = pagedTotal(items.length);
         gridEl.innerHTML = "";
-        items.slice(startIdx, startIdx + RARE_PAGE_SIZE).forEach((item) => {
+        items.slice(startIdx, startIdx + LIST_PAGE_SIZE).forEach((item) => {
           const card = document.createElement("div");
           card.className = "card";
           card.innerHTML = buildCardInnerHtml(item);
           gridEl.appendChild(card);
         });
-        renderRarePager(items.length, startIdx, totalPages);
+        renderListPager(items.length, startIdx, totalPages);
         return;
       }
 
@@ -1206,29 +1211,33 @@
       // render as a single "Starts at $X" row instead of one row each.
       // Preserve the existing sort order; just skip a group's later members
       // once its first one has already produced the combined row.
+      // Rows are built first so a page counts rows (a grouped game is one row).
+      const rows = [];
       const seenGroups = new Set();
       items.forEach((item) => {
         if (item.variant_group) {
           if (seenGroups.has(item.variant_group)) return;
           seenGroups.add(item.variant_group);
           const variants = items.filter((i) => i.variant_group === item.variant_group);
-          const row = document.createElement("div");
-          row.className = "list-row";
-          row.innerHTML = buildGroupRowInnerHtml(variants);
-          listEl.appendChild(row);
+          rows.push(buildGroupRowInnerHtml(variants));
           return;
         }
+        rows.push(buildListRowInnerHtml(item));
+      });
+      const { totalPages, startIdx } = pagedTotal(rows.length);
+      rows.slice(startIdx, startIdx + LIST_PAGE_SIZE).forEach((html) => {
         const row = document.createElement("div");
         row.className = "list-row";
-        row.innerHTML = buildListRowInnerHtml(item);
+        row.innerHTML = html;
         listEl.appendChild(row);
       });
+      renderListPager(rows.length, startIdx, totalPages);
     }
 
-    // Page controls for Rare Finds: "Showing 1-50 of 137", Previous / numbered pages / Next.
-    // Shown above and below the grid; hidden when everything fits on one page.
-    function renderRarePager(total, startIdx, totalPages) {
-      const bars = [document.getElementById("rarePagerTop"), document.getElementById("rarePagerBottom")];
+    // Page controls for every item list: "Showing 1-50 of 137", Previous / numbered pages / Next.
+    // Shown above and below the list/grid; hidden when everything fits on one page.
+    function renderListPager(total, startIdx, totalPages) {
+      const bars = [document.getElementById("listPagerTop"), document.getElementById("listPagerBottom")];
       if (totalPages <= 1) {
         bars.forEach((bar) => { bar.hidden = true; bar.innerHTML = ""; });
         return;
@@ -1236,7 +1245,7 @@
       // Always the first, last and the pages around the current one; "..." only where 2+ pages are skipped.
       const shown = [];
       for (let p = 1; p <= totalPages; p++) {
-        if (p === 1 || p === totalPages || Math.abs(p - rarePage) <= 1) shown.push(p);
+        if (p === 1 || p === totalPages || Math.abs(p - listPage) <= 1) shown.push(p);
       }
       const pageNums = [];
       shown.forEach((p, i) => {
@@ -1246,22 +1255,22 @@
         pageNums.push(p);
       });
       const html =
-        `<span class="pager-count">Showing ${startIdx + 1}&ndash;${Math.min(startIdx + RARE_PAGE_SIZE, total)} of ${total}</span>` +
+        `<span class="pager-count">Showing ${startIdx + 1}&ndash;${Math.min(startIdx + LIST_PAGE_SIZE, total)} of ${total}</span>` +
         `<div class="pager-buttons">` +
-        `<button type="button" class="btn secondary pager-btn" data-rare-page="${rarePage - 1}" ${rarePage === 1 ? "disabled" : ""}>&larr; Previous</button>` +
+        `<button type="button" class="btn secondary pager-btn" data-list-page="${listPage - 1}" ${listPage === 1 ? "disabled" : ""}>&larr; Previous</button>` +
         pageNums.map((p) => p === "gap"
           ? `<span class="pager-gap">&hellip;</span>`
-          : `<button type="button" class="btn secondary pager-btn${p === rarePage ? " active" : ""}" data-rare-page="${p}"${p === rarePage ? ' aria-current="page"' : ""}>${p}</button>`
+          : `<button type="button" class="btn secondary pager-btn${p === listPage ? " active" : ""}" data-list-page="${p}"${p === listPage ? ' aria-current="page"' : ""}>${p}</button>`
         ).join("") +
-        `<button type="button" class="btn secondary pager-btn" data-rare-page="${rarePage + 1}" ${rarePage === totalPages ? "disabled" : ""}>Next &rarr;</button>` +
+        `<button type="button" class="btn secondary pager-btn" data-list-page="${listPage + 1}" ${listPage === totalPages ? "disabled" : ""}>Next &rarr;</button>` +
         `</div>`;
       bars.forEach((bar) => { bar.hidden = false; bar.innerHTML = html; });
     }
 
     document.addEventListener("click", (e) => {
-      const btn = e.target.closest && e.target.closest("[data-rare-page]");
+      const btn = e.target.closest && e.target.closest("[data-list-page]");
       if (!btn || btn.disabled) return;
-      rarePage = Number(btn.dataset.rarePage);
+      listPage = Number(btn.dataset.listPage);
       renderGrid();
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
