@@ -507,6 +507,7 @@
 
       // The system dropdown may be sitting in this row (see renderSubcatPicker); park it back so it survives the rebuild.
       document.getElementById("listToolbar").prepend(document.getElementById("subcatPicker"));
+      document.querySelector("main").insertBefore(document.getElementById("globalSubcatPicker"), document.getElementById("listToolbar"));
       filtersEl.innerHTML = "";
       options.forEach((opt) => {
         const btn = document.createElement("button");
@@ -534,6 +535,13 @@
           renderGrid();
         });
         filtersEl.appendChild(btn);
+        if (opt.rare) {
+          // Line one is All / New Listings / Rare Finds / Shop by system / Jump to a subcategory;
+          // this invisible line break starts the category buttons on line two.
+          const br = document.createElement("span");
+          br.className = "filters-break";
+          filtersEl.appendChild(br);
+        }
       });
     }
 
@@ -983,6 +991,10 @@
       const onLanding = activeCategory === "all" && !(searchTerm.trim() || activeLetter);
       const show = onLanding && ALL_BRANDS.length > 0;
       pickerEl.hidden = !show;
+      // Top row: sits right after the blue system button (or after Rare Finds when that button is hidden).
+      const sysEl = document.getElementById("subcatPicker");
+      const anchor = sysEl.parentElement.id === "filters" && !sysEl.hidden ? sysEl : document.querySelector("#filters > button.rare-finds");
+      if (anchor) anchor.after(pickerEl);
       if (!show) return;
 
       const byCategory = {};
