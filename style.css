@@ -1676,3 +1676,14 @@ header { position: relative; }
   width: 380px;
   max-width: calc(100vw - 2rem);
 }
+
+/* One-line "online only" notice under the header, so people stop asking where the booth is */
+.online-note {
+  margin: 0;
+  padding: 0.45rem 1rem;
+  text-align: center;
+  font-size: 0.9rem;
+  background: var(--bg-card);
+  border-bottom: 2px solid var(--ink);
+  color: var(--ink);
+}

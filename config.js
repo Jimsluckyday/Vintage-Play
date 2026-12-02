@@ -1,6 +1,6 @@
 // Bump this by 1 every time this file (or admin.html/index.html) is redeployed.
 // Lets the page detect and warn if the browser is running a stale cached copy.
-const LOCAL_VERSION = "153";
+const LOCAL_VERSION = "154";
 
 // Public site URL — used in the Kijiji/FB listing generator to point buyers back to the full catalog.
 const SITE_URL = "https://www.vintageplay.ca";
@@ -19,7 +19,7 @@ const SELLER_PROFILES = [
 // Standing rule for Kijiji/FB Marketplace listing text: no payment details in the ad
 // itself (arranged privately once a real buyer reaches out) — pickup location/shipping
 // and the bundle-deal note instead.
-const PICKUP_LOCATION_NOTE = "Located in Brampton, ON - local pickup, drop-off, or meetup can be arranged.";
+const PICKUP_LOCATION_NOTE = "Online-only seller (no storefront) based in Brampton, ON - local pickup, drop-off, or meetup can be arranged.";
 const LISTING_SHIPPING_NOTE = "Shipping available via Canada Post for buyers outside our general area - cost quoted separately after the item is weighed and packed.";
 
 // EmailJS lets the static site send a real email on order request with no backend.
