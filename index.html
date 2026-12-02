@@ -1632,7 +1632,10 @@
       // Most expensive copy first (a complete or new copy shouldn't sit under a
       // loose one): the list below, the lead photo and the shared description
       // all come from that top copy, preferring copies that are still available.
-      const byPriceDesc = [...variants].sort((a, b) => effectivePrice(b) - effectivePrice(a));
+      // When two copies are priced the same, the one with no damage wording in its
+      // condition notes goes first, so the best copy always leads (lead photo + description).
+      const looksDamaged = (v) => /torn|peel|worn|damag|stain|scuff|scratch|crack|chip|faded|flak|missing/i.test(v.condition_notes || "");
+      const byPriceDesc = [...variants].sort((a, b) => effectivePrice(b) - effectivePrice(a) || looksDamaged(a) - looksDamaged(b));
       const availableDesc = byPriceDesc.filter((v) => v.status === "available");
       const ranked = availableDesc.length ? availableDesc : byPriceDesc;
       const first = ranked.find((v) => v.description) || ranked[0];
