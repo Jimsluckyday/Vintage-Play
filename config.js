@@ -1,6 +1,6 @@
 // Bump this by 1 every time this file (or admin.html/index.html) is redeployed.
 // Lets the page detect and warn if the browser is running a stale cached copy.
-const LOCAL_VERSION = "159";
+const LOCAL_VERSION = "160";
 
 // Public site URL — used in the Kijiji/FB listing generator to point buyers back to the full catalog.
 const SITE_URL = "https://www.vintageplay.ca";
@@ -12,7 +12,7 @@ const SITE_URL = "https://www.vintageplay.ca";
 const SELLER_PROFILES = [
   { label: "Kijiji", url: "" },
   { label: "Facebook", url: "https://www.facebook.com/VintagePlay" },
-  { label: "Instagram", url: "" },
+  { label: "Instagram", url: "https://www.instagram.com/vintageplay/" },
   { label: "Facebook Marketplace", url: "" },
   { label: "eBay", url: "" },
 ];
