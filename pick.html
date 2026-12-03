@@ -73,7 +73,11 @@
 
       <div>
         <h2>2. Picture</h2>
-        <select id="lookSel" aria-label="Look">
+        <select id="sizeSel" aria-label="Picture size">
+          <option value="feed">Size: tall (4:5, best for Instagram/Facebook feed)</option>
+          <option value="square">Size: square (1:1, safe for X and quick crops)</option>
+        </select>
+        <select id="lookSel" aria-label="Look" style="margin-top:0.4rem;">
           <option value="bright">Look: bright and colourful</option>
           <option value="night">Look: 80s night</option>
           <option value="plain">Look: photo only (no frame or words)</option>
@@ -110,7 +114,7 @@
   </main>
 
   <script>
-    const W = 1080, H = 1350, INK = "#111", YELLOW = "#ffd21f", RED = "#e4202d";
+    const W = 1080, INK = "#111", YELLOW = "#ffd21f", RED = "#e4202d";
     const SITE = (typeof SITE_URL === "string" && SITE_URL) ? SITE_URL.replace(/\/+$/, "") : "https://www.vintageplay.ca";
     const SITE_SHORT = SITE.replace(/^https?:\/\/(www\.)?/, "");
     const FRAMES = ["#ff3b5c", "#2b59ff", "#ffb703", "#06b6a4", "#8a2be2", "#ff7b00"];
@@ -118,7 +122,7 @@
     const CAT_LABEL = { games: "Video games", comics: "Comics", movies: "Movies", music: "Music", toys: "Toys", "board-games": "Board games", books: "Books", memorabilia: "Memorabilia", electronics: "Electronics", "trading-cards": "Trading cards" };
     const $ = (id) => document.getElementById(id);
     const cv = $("cv"), ctx = cv.getContext("2d");
-    let all = [], brands = {}, cur = null, photoIdx = 0, mode = "random", seed = 1, blurbSeed = 0, newestPos = 0, imgCache = new Map();
+    let H = 1350, all = [], brands = {}, cur = null, photoIdx = 0, mode = "random", seed = 1, blurbSeed = 0, newestPos = 0, imgCache = new Map();
     const store = {
       get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
       set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
@@ -174,7 +178,7 @@
     function tagText() { const v = $("tagSel").value; if (v !== "auto") return v; return mode === "newest" ? "NEW ARRIVAL" : ["TODAY'S PICK", "RANDOM FIND", "BLAST FROM THE PAST"][seed % 3]; }
     async function render() {
       await Promise.all([document.fonts.load("40px Bangers"), document.fonts.load('30px "Press Start 2P"'), document.fonts.load('40px "Alfa Slab One"'), document.fonts.load("800 30px Nunito")]);
-      const g = ctx, look = $("lookSel").value; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
+      const g = ctx, look = $("lookSel").value; H = $("sizeSel").value === "square" ? 1080 : 1350; if (cv.height !== H) cv.height = H; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
       const im = cur && cur.photo_urls && cur.photo_urls.length ? await loadImage(photoSrc(cur.photo_urls[photoIdx % cur.photo_urls.length])) : null;
       if (look === "plain") {
         g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
@@ -228,7 +232,7 @@
         g.font = `${tS}px Bangers`; tLines = wrapLines(g, title, W - 200).slice(0, 2);
         bh = tLines.length * tS * 1.05 + 26; bw = Math.min(W - 120, Math.max(...tLines.map((l) => g.measureText(l).width)) + 70);
       }
-      const barBottom = 1166, by = title ? barBottom - bh : 1062;
+      const barBottom = H - 184, by = title ? barBottom - bh : H - 288;
       // the photo, zoomed in to fill its area (no mat, no coloured frame, just a thin outline)
       const fx = 50, fy = 190, fw = 980, fh = Math.min(860, by - 20 - fy), fit = $("fitSel").value;
       g.fillStyle = INK; rr(g, fx + 8, fy + 8, fw, fh, 12); g.fill();
@@ -244,7 +248,7 @@
         g.fillStyle = INK; g.textAlign = "center"; g.textBaseline = "alphabetic"; tLines.forEach((l, i) => g.fillText(l, 0, -bh / 2 + 13 + tS * 0.88 + i * tS * 1.05)); g.restore();
       }
       // QR + address
-      const cardS = 130, cardX = 50, cardY = 1190;
+      const cardS = 130, cardX = 50, cardY = H - 160;
       g.fillStyle = "#3a86ff"; rr(g, cardX + 6, cardY + 6, cardS, cardS, 14); g.fill(); g.fillStyle = "#fff"; rr(g, cardX, cardY, cardS, cardS, 14); g.fill(); g.lineWidth = 5; g.strokeStyle = INK; g.stroke();
       const p = Math.round(cardS * 0.07); qrDraw(g, SITE + "/", cardX + p, cardY + p, cardS - p * 2);
       const tx = cardX + cardS + 30, tw2 = W - 40 - tx; g.textAlign = "left";
@@ -342,7 +346,7 @@
     $("newBtn").addEventListener("click", () => { if (mode === "newest") newestPos++; else newestPos = 0; pickNewest(); });
     $("photoBtn").addEventListener("click", () => { if (cur && cur.photo_urls && cur.photo_urls.length > 1) { photoIdx++; render(); } else $("status").textContent = "This item only has one photo."; });
     $("catSel").addEventListener("change", () => { newestPos = 0; mode === "newest" ? pickNewest() : pickRandom(); });
-    ["lookSel", "tagSel", "fitSel"].forEach((id) => $(id).addEventListener("input", render));
+    ["sizeSel", "lookSel", "tagSel", "fitSel"].forEach((id) => $(id).addEventListener("input", render));
     $("priceChk").addEventListener("change", refreshCaption);
     $("blurbBtn").addEventListener("click", () => { blurbSeed++; refreshCaption(); });
     $("copyBtn").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("caption").value); $("status").textContent = "Caption copied."; } catch (e) { $("caption").select(); $("status").textContent = "Press Ctrl+C to copy."; } });
