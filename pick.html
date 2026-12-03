@@ -73,6 +73,10 @@
           <option value="night">Look: 80s night</option>
           <option value="plain">Look: photo only (no frame or words)</option>
         </select>
+        <select id="fitSel" aria-label="Picture zoom" style="margin-top:0.4rem;">
+          <option value="fill">Zoom: fill the whole area</option>
+          <option value="whole">Zoom: show the whole photo</option>
+        </select>
         <select id="tagSel" aria-label="Label on the picture" style="margin-top:0.4rem;">
           <option value="auto">Label: automatic</option>
           <option value="TODAY'S PICK">Label: TODAY'S PICK</option>
@@ -211,13 +215,13 @@
         g.textBaseline = "alphabetic"; g.textAlign = "left"; g.font = `${sz}px "Press Start 2P"`;
         g.fillStyle = INK; g.fillText(tag, px + 34 + 3, py + 24 + sz + 3 - 2); g.fillStyle = "#ffe600"; g.fillText(tag, px + 34, py + 24 + sz - 2);
       }
-      // the photo in a tilted frame
-      const fx = 90, fy = 210, fw = 900, fh = 830, rot = ((seed % 5) - 2) * 0.006 - 0.008, frame = FRAMES[seed % FRAMES.length];
-      g.save(); g.translate(fx + fw / 2, fy + fh / 2); g.rotate(rot); g.translate(-fw / 2, -fh / 2);
-      g.fillStyle = INK; rr(g, 9, 9, fw, fh, 14); g.fill();
-      g.fillStyle = "#fff"; rr(g, 0, 0, fw, fh, 14); g.fill();
-      if (im) { const m = 26, r = Math.min((fw - m * 2) / im.width, (fh - m * 2) / im.height), w = im.width * r, h = im.height * r; g.drawImage(im, (fw - w) / 2, (fh - h) / 2, w, h); }
-      g.lineWidth = 12; g.strokeStyle = frame; rr(g, 6, 6, fw - 12, fh - 12, 10); g.stroke(); g.lineWidth = 4; g.strokeStyle = INK; rr(g, 0, 0, fw, fh, 14); g.stroke(); g.restore();
+      // the photo, zoomed in to fill its area (no mat, no coloured frame, just a thin outline)
+      const fx = 50, fy = 190, fw = 980, fh = 860, fit = $("fitSel").value;
+      g.fillStyle = INK; rr(g, fx + 8, fy + 8, fw, fh, 12); g.fill();
+      g.save(); rr(g, fx, fy, fw, fh, 12); g.clip(); g.fillStyle = "#fff"; g.fillRect(fx, fy, fw, fh);
+      if (im) { const r = (fit === "whole" ? Math.min : Math.max)(fw / im.width, fh / im.height), w = im.width * r, h = im.height * r; g.drawImage(im, fx + (fw - w) / 2, fy + (fh - h) / 2, w, h); }
+      g.restore();
+      g.lineWidth = 5; g.strokeStyle = INK; rr(g, fx, fy, fw, fh, 12); g.stroke();
       // title on a yellow bar
       const title = cur ? displayTitle(cur).toUpperCase() : "";
       if (title) {
@@ -317,7 +321,7 @@
     $("newBtn").addEventListener("click", () => { if (mode === "newest") newestPos++; else newestPos = 0; pickNewest(); });
     $("photoBtn").addEventListener("click", () => { if (cur && cur.photo_urls && cur.photo_urls.length > 1) { photoIdx++; render(); } else $("status").textContent = "This item only has one photo."; });
     $("catSel").addEventListener("change", () => { newestPos = 0; mode === "newest" ? pickNewest() : pickRandom(); });
-    ["lookSel", "tagSel"].forEach((id) => $(id).addEventListener("input", render));
+    ["lookSel", "tagSel", "fitSel"].forEach((id) => $(id).addEventListener("input", render));
     $("priceChk").addEventListener("change", refreshCaption);
     $("blurbBtn").addEventListener("click", () => { blurbSeed++; refreshCaption(); });
     $("copyBtn").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("caption").value); $("status").textContent = "Caption copied."; } catch (e) { $("caption").select(); $("status").textContent = "Press Ctrl+C to copy."; } });
