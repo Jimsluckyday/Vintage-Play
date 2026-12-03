@@ -124,6 +124,7 @@
       </div>
       <p class="header-promo-status" id="headerPromoStatus" role="status"></p>
     </div>
+    <div class="header-follow" id="headerFollow" hidden></div>
   </header>
 
   <div class="sale-banner" id="saleBanner" hidden></div>
@@ -2178,6 +2179,28 @@
         wrap.hidden = !social.length;
       });
     }
+    // round Facebook / Instagram icons in the header (under the Contact button on wide screens)
+    const FOLLOW_ICONS = {
+      facebook: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#fff" d="M13.5 21v-8h2.7l.4-3.2h-3.1V7.8c0-.9.3-1.5 1.6-1.5h1.6V3.4c-.3 0-1.2-.1-2.4-.1-2.4 0-4 1.5-4 4.1v2.4H7.6V13h2.7v8h3.2z"/></svg>',
+      instagram: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4.6" fill="none" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="3.7" fill="none" stroke="#fff" stroke-width="2"/><circle cx="16.9" cy="7.1" r="1.2" fill="#fff"/></svg>'
+    };
+    function renderHeaderFollowIcons() {
+      const box = document.getElementById("headerFollow");
+      if (!box) return;
+      box.innerHTML = "";
+      (typeof SELLER_PROFILES !== "undefined" ? SELLER_PROFILES : []).forEach((p) => {
+        const kind = /instagram/i.test(p.label) ? "instagram" : (/facebook/i.test(p.label) && !/marketplace/i.test(p.label) ? "facebook" : "");
+        if (!p.url || !kind) return;
+        const a = document.createElement("a");
+        a.className = "follow-icon " + kind;
+        a.href = p.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+        a.title = "Follow us on " + p.label; a.setAttribute("aria-label", "Follow us on " + p.label);
+        a.innerHTML = FOLLOW_ICONS[kind];
+        box.appendChild(a);
+      });
+      box.hidden = !box.children.length;
+    }
+    renderHeaderFollowIcons();
     renderFollowLinks();
 
     function openContact() {

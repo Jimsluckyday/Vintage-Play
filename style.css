@@ -1340,6 +1340,23 @@ header { position: relative; }
   }
 }
 
+/* Round Facebook / Instagram icons in the header: top left under the Contact button on wide screens, centred under the promo box on phones */
+.header-follow { display: flex; justify-content: center; gap: 0.5rem; margin: 0.6rem auto 0; }
+.follow-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 38px; height: 38px; border-radius: 50%;
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 rgba(46, 33, 24, 0.2);
+  text-decoration: none;
+}
+.follow-icon:hover { transform: translateY(-1px); }
+.follow-icon:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.follow-icon.facebook { background: #1877f2; }
+.follow-icon.instagram { background: linear-gradient(45deg, #f9a43c 0%, #e1306c 50%, #833ab4 100%); }
+@media (min-width: 760px) {
+  .header-follow { position: absolute; top: 58px; left: 12px; margin: 0; }
+}
+
 /* Product cards: a fixed square photo frame so every card's divider line, title
    and price sit at the same height no matter how each photo was shot. The whole
    item stays visible (contain, not crop); a narrow strip of card colour fills the
