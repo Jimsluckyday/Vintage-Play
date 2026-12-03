@@ -215,22 +215,28 @@
         g.textBaseline = "alphabetic"; g.textAlign = "left"; g.font = `${sz}px "Press Start 2P"`;
         g.fillStyle = INK; g.fillText(tag, px + 34 + 3, py + 24 + sz + 3 - 2); g.fillStyle = "#ffe600"; g.fillText(tag, px + 34, py + 24 + sz - 2);
       }
+      // title layout first (so the photo makes room for a two-line title and nothing overlaps the QR area)
+      const title = cur ? displayTitle(cur).toUpperCase() : "";
+      let tS = 64, tLines = [], bh = 0, bw = 0;
+      if (title) {
+        for (; tS >= 36; tS -= 2) { g.font = `${tS}px Bangers`; tLines = wrapLines(g, title, W - 200); if (tLines.length <= 2 && tLines.every((l) => g.measureText(l).width <= W - 200)) break; }
+        g.font = `${tS}px Bangers`; tLines = wrapLines(g, title, W - 200).slice(0, 2);
+        bh = tLines.length * tS * 1.05 + 26; bw = Math.min(W - 120, Math.max(...tLines.map((l) => g.measureText(l).width)) + 70);
+      }
+      const barBottom = 1166, by = title ? barBottom - bh : 1062;
       // the photo, zoomed in to fill its area (no mat, no coloured frame, just a thin outline)
-      const fx = 50, fy = 190, fw = 980, fh = 860, fit = $("fitSel").value;
+      const fx = 50, fy = 190, fw = 980, fh = Math.min(860, by - 20 - fy), fit = $("fitSel").value;
       g.fillStyle = INK; rr(g, fx + 8, fy + 8, fw, fh, 12); g.fill();
       g.save(); rr(g, fx, fy, fw, fh, 12); g.clip(); g.fillStyle = "#fff"; g.fillRect(fx, fy, fw, fh);
       if (im) { const r = (fit === "whole" ? Math.min : Math.max)(fw / im.width, fh / im.height), w = im.width * r, h = im.height * r; g.drawImage(im, fx + (fw - w) / 2, fy + (fh - h) / 2, w, h); }
       g.restore();
       g.lineWidth = 5; g.strokeStyle = INK; rr(g, fx, fy, fw, fh, 12); g.stroke();
       // title on a yellow bar
-      const title = cur ? displayTitle(cur).toUpperCase() : "";
       if (title) {
-        let s = 64, lines; for (; s >= 36; s -= 2) { g.font = `${s}px Bangers`; lines = wrapLines(g, title, W - 200); if (lines.length <= 2 && lines.every((l) => g.measureText(l).width <= W - 200)) break; }
-        g.font = `${s}px Bangers`; lines = wrapLines(g, title, W - 200).slice(0, 2);
-        const bh = lines.length * s * 1.05 + 26, bw = Math.min(W - 120, Math.max(...lines.map((l) => g.measureText(l).width)) + 70), by = 1062;
+        g.font = `${tS}px Bangers`;
         g.save(); g.translate(W / 2, by + bh / 2); g.rotate(-0.012); g.fillStyle = INK; g.fillRect(-bw / 2 + 6, -bh / 2 + 6, bw, bh); g.fillStyle = YELLOW; g.fillRect(-bw / 2, -bh / 2, bw, bh);
         g.lineWidth = 4; g.strokeStyle = INK; g.strokeRect(-bw / 2, -bh / 2, bw, bh);
-        g.fillStyle = INK; g.textAlign = "center"; g.textBaseline = "alphabetic"; lines.forEach((l, i) => g.fillText(l, 0, -bh / 2 + 13 + s * 0.88 + i * s * 1.05)); g.restore();
+        g.fillStyle = INK; g.textAlign = "center"; g.textBaseline = "alphabetic"; tLines.forEach((l, i) => g.fillText(l, 0, -bh / 2 + 13 + tS * 0.88 + i * tS * 1.05)); g.restore();
       }
       // QR + address
       const cardS = 130, cardX = 50, cardY = 1190;
