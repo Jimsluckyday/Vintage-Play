@@ -371,17 +371,47 @@
         const k = (it.title || "").toLowerCase(); if (seen.has(k)) continue; seen.add(k); all.push(it);
       }
     }
+    // Automatic picks: one item from each type first (games, comics, movies, music, toys ...) in a random order, then a second round
+    // (games may take up to 3 slots, every other type up to 2). Never two of the same franchise ("Batman" comic + "Batman" game), and a game
+    // always goes in the big first spot. Featured items and big names are more likely to be chosen; items from the previous shuffle are skipped while there are others to use.
+    let lastPicks = new Set();
+    function franchiseKey(t) {
+      const i = HOT.findIndex((r) => r.test(t)); if (i >= 0) return "hot" + i;
+      return String(t || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/(the|a|an)/g, " ").trim().split(/\s+/).slice(0, 2).join(" ");
+    }
     function autoPick() {
-      const picks = [], used = new Set(), perCat = {};
-      const take = (it) => { picks.push(it); used.add(it.id); perCat[it.category] = (perCat[it.category] || 0) + 1; };
-      const order = HOT.map((r) => ({ r, k: Math.random() })).sort((a, b) => a.k - b.k).map((x) => x.r);
-      for (const r of order) {
-        if (picks.length >= 10) break;
-        const m = all.filter((it) => !used.has(it.id) && r.test(it.title) && !SKIP.test(it.title) && (perCat[it.category] || 0) < 3);
-        if (m.length) take(m[Math.floor(Math.random() * m.length)]);
+      const pool = all.filter((it) => it.photo_urls && it.photo_urls.length && !SKIP.test(it.title));
+      const fresh = pool.filter((it) => !lastPicks.has(it.id)), src = fresh.length >= 40 ? fresh : pool;
+      const byCat = {}; src.forEach((it) => { (byCat[it.category || "other"] = byCat[it.category || "other"] || []).push(it); });
+      const cats = Object.keys(byCat), picks = [], usedFr = new Set(), usedBrand = {}, perCat = {};
+      const weight = (it) => (it.featured_at ? 4 : 1) * (HOT.some((r) => r.test(it.title)) ? 3 : 1);
+      const pickFrom = (cat) => {
+        const opts = byCat[cat].filter((it) => !usedFr.has(franchiseKey(it.title)) && !picks.includes(it));
+        if (!opts.length) return null;
+        // prefer a different system/brand than one already taken in this type
+        const diff = opts.filter((it) => !(usedBrand[cat] || new Set()).has(it.brand)), list = diff.length ? diff : opts;
+        let r = Math.random() * list.reduce((n, it) => n + weight(it), 0);
+        for (const it of list) { r -= weight(it); if (r <= 0) return it; }
+        return list[list.length - 1];
+      };
+      const take = (it) => { picks.push(it); usedFr.add(franchiseKey(it.title)); perCat[it.category] = (perCat[it.category] || 0) + 1; (usedBrand[it.category] = usedBrand[it.category] || new Set()).add(it.brand); };
+      const shuffled = () => cats.map((c) => ({ c, k: Math.random() })).sort((x, y) => x.k - y.k).map((x) => x.c);
+      // round 1: one of each main type; the small types (books, board games, memorabilia, electronics ...) only turn up now and then
+      const CORE = ["games", "movies", "music", "comics", "toys"], cap = (c) => (c === "games" ? 3 : CORE.includes(c) ? 2 : 1);
+      for (const c of shuffled().filter((c) => CORE.includes(c))) { if (picks.length >= 10) break; const it = pickFrom(c); if (it) take(it); }
+      for (let round = 2; round <= 4 && picks.length < 10; round++) {
+        const rest = shuffled().filter((c) => c !== "games" && (CORE.includes(c) || (round === 2 && Math.random() < 0.5)));
+        for (const c of ["games", ...rest]) {
+          if (picks.length >= 10) break;
+          if ((perCat[c] || 0) >= cap(c) || !byCat[c]) continue;
+          const it = pickFrom(c); if (it) take(it);
+        }
       }
-      const rest = all.filter((it) => !used.has(it.id) && it.featured_at && !SKIP.test(it.title)).sort(() => Math.random() - 0.5);
-      for (const it of rest) { if (picks.length >= 10) break; take(it); }
+      // still short (very small catalogue): fill from anything left
+      for (const c of shuffled()) { while (picks.length < 10 && (perCat[c] || 0) < cap(c)) { const it = pickFrom(c); if (!it) break; take(it); } }
+      // the biggest spot goes to a game when there is one
+      const gi = picks.findIndex((it) => it.category === "games"); if (gi > 0) picks.unshift(picks.splice(gi, 1)[0]);
+      lastPicks = new Set(picks.map((it) => it.id));
       selected = picks;
     }
     function thumbBtn(it, extra) { return `<button type="button" class="thumb" data-id="${esc(it.id)}" title="${esc(it.title)}"><img src="${esc(photoSrc(it.photo_urls[0]) === it.photo_urls[0] ? it.photo_urls[0] : it.photo_urls[0])}" alt="${esc(it.title)}" loading="lazy" />${extra || ""}</button>`; }
