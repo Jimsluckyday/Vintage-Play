@@ -7,7 +7,7 @@
   <title>Ad maker | Vintage Play Collectables</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Bangers&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Bangers&family=Nunito:wght@400;700;800&family=Press+Start+2P&display=swap" rel="stylesheet" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
   <script src="/config.js"></script>
@@ -65,7 +65,11 @@
       <div>
         <h2>2. Words</h2>
         <select id="headSel" aria-label="Headline"></select>
-        <input type="text" id="headCustom" placeholder="Or type your own headline" style="margin-top:0.4rem;" />
+        <input type="text" id="headCustom" placeholder="Or type your own headline (use | to start a new line)" style="margin-top:0.4rem;" />
+        <select id="headStyle" aria-label="Headline style" style="margin-top:0.4rem;">
+          <option value="arcade">Headline style: 80s arcade (neon on dark)</option>
+          <option value="classic">Headline style: classic comic</option>
+        </select>
         <input type="text" id="subText" value="Retro games &bull; Comics &bull; Toys &bull; Collectibles" style="margin-top:0.4rem;" aria-label="Line under the pictures" />
         <select id="logoBg" aria-label="Colour behind the logo" style="margin-top:0.4rem;">
           <option value="blue">Logo backdrop: blue (current)</option>
@@ -119,7 +123,7 @@
       // story: the same arrangement with more air between the rows
       story: PILE.map(([x, y, sz, r]) => [x, Math.round(237 + (y - 192) * 1.5), sz, r]),
     };
-    const HEADLINES = ["BACK IN THE GAME. NOW ONLINE.", "GUESS WHO'S BACK? (ONLINE, THAT IS!)", "SORRY FOR THE LAG. (NEARLY 10 YEARS.)", "CONNECTION RESTORED.", "PLAYER ONE: ONLINE", "BLOW ON THE CARTRIDGE. WE'RE BACK.", "SAME VINTAGE PLAY. NEW ADDRESS.", "GAME OVER? NOT QUITE.", "WE'RE BACK!", "OPEN FOR BUSINESS AGAIN!", "REMEMBER THESE?", "YOUR CHILDHOOD IS FOR SALE", "FOUND YOUR FAVOURITE?", "LEVEL UP YOUR SHELF", "RETRO FINDS, DELIVERED"];
+    const HEADLINES = ["BACK IN THE GAME.|NOW ONLINE.", "GUESS WHO'S BACK?|(ONLINE, THAT IS!)", "SORRY FOR THE LAG.|(NEARLY 10 YEARS.)", "CONNECTION|RESTORED.", "PLAYER ONE:|ONLINE", "BLOW ON THE CARTRIDGE.|WE'RE BACK.", "SAME VINTAGE PLAY.|NEW ADDRESS.", "GAME OVER?|NOT QUITE.", "WE'RE BACK!", "OPEN FOR BUSINESS AGAIN!", "REMEMBER THESE?", "YOUR CHILDHOOD IS FOR SALE", "FOUND YOUR FAVOURITE?", "LEVEL UP YOUR SHELF", "RETRO FINDS, DELIVERED"];
     const SITE = (typeof SITE_URL === "string" && SITE_URL) ? SITE_URL.replace(/\/+$/, "") : "https://www.vintageplay.ca";
     const SITE_SHORT = SITE.replace(/^https?:\/\/(www\.)?/, "");
     const YELLOW = "#ffd21f", RED = "#e4202d", INK = "#111";
@@ -229,9 +233,21 @@
 
     async function render() {
       const F = FORMATS[fmt], H = F.H, PLACE = PLACEMENTS[fmt]; cv.height = H;
-      await Promise.all([document.fonts.load("100px Bangers"), document.fonts.load('60px "Alfa Slab One"'), document.fonts.load("800 30px Nunito")]);
+      await Promise.all([document.fonts.load("100px Bangers"), document.fonts.load('40px "Press Start 2P"'), document.fonts.load('60px "Alfa Slab One"'), document.fonts.load("800 30px Nunito")]);
       const g = ctx; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
       drawBackdrop(g, H);
+
+      // 80s arcade look: a dark neon-trimmed title plate behind the logo and headline, with a retro sunset stripe along the bottom
+      const arcade = $("headStyle").value === "arcade", plateY = 10, plateH = F.band - 18, stripeH = 16;
+      if (arcade) {
+        g.save(); rr(g, 22, plateY, W - 44, plateH, 22); g.fillStyle = INK; g.translate(5, 5); g.fill(); g.restore();
+        const pg = g.createLinearGradient(0, plateY, 0, plateY + plateH); pg.addColorStop(0, "#1b0a4e"); pg.addColorStop(1, "#4a1286");
+        g.save(); rr(g, 22, plateY, W - 44, plateH, 22); g.fillStyle = pg; g.fill(); g.clip();
+        [["#ff2e93", 0], ["#ff8a00", 1], ["#ffe600", 2]].forEach(([c, i]) => { g.fillStyle = c; g.fillRect(22, plateY + plateH - stripeH + i * (stripeH / 3), W - 44, stripeH / 3 + 0.5); });
+        g.restore();
+        g.lineWidth = 4; g.strokeStyle = INK; rr(g, 22, plateY, W - 44, plateH, 22); g.stroke();
+        g.lineWidth = 3; g.strokeStyle = "#00e5ff"; rr(g, 29, plateY + 7, W - 58, plateH - 14, 16); g.stroke();
+      }
 
       // small logo sticker (the logo is yellow, so it needs a colour behind it) + colourful headline
       if (!logoImg) logoImg = await loadImage("/logo.png");
@@ -247,15 +263,38 @@
         lx = 40 + sw + 30;
       }
       const headText = ($("headCustom").value.trim() || $("headSel").value).toUpperCase();
-      const hx = lx, hw = W - 40 - hx - 14, fit = fitHeadline(g, headText, hw, F.band - 24, F.headFont);
-      g.textBaseline = "alphabetic"; g.textAlign = "left"; g.lineJoin = "round";
-      const lineH = fit.s * 0.98, total = lineH * fit.lines.length; let by = (F.band - total) / 2 + fit.s * 0.84 + 2;
-      fit.lines.forEach((ln, i) => {
-        g.font = `${fit.s}px Bangers`;
-        g.fillStyle = INK; g.fillText(ln, hx + 5, by + 5);
-        g.lineWidth = Math.max(7, fit.s * 0.1); g.strokeStyle = INK; g.strokeText(ln, hx, by);
-        g.fillStyle = HEAD_COLORS[i % HEAD_COLORS.length]; g.fillText(ln, hx, by); by += lineH;
-      });
+      const hx = lx, hw = W - 40 - hx - 14;
+      if (arcade) {
+        // each line is sized to the width it has, so a short punch line ("NOW ONLINE.") comes out bigger than the lead-in
+        const font = (px) => `${px}px "Press Start 2P"`, availH = plateH - stripeH - 26, left = hx + 4, w2 = hw - 24;
+        let lines = headText.split("|").map((t) => t.trim()).filter(Boolean), sizes;
+        if (lines.length > 1) sizes = lines.map((l) => { let sz = F.headFont; while (sz > 12) { g.font = font(sz); if (g.measureText(l).width <= w2) break; sz -= 1; } return sz; });
+        else {
+          let sz = F.headFont;
+          for (; sz > 12; sz -= 1) { g.font = font(sz); lines = wrapLines(g, headText, w2); if (lines.length <= 3 && lines.every((l) => g.measureText(l).width <= w2) && lines.length * sz * 1.25 <= availH) break; }
+          g.font = font(sz); lines = wrapLines(g, headText, w2); sizes = lines.map(() => sz);
+        }
+        const tot = sizes.reduce((a, b) => a + b * 1.25, 0), k = tot > availH ? availH / tot : 1; sizes = sizes.map((x) => Math.floor(x * k));
+        const total = sizes.reduce((a, b) => a + b * 1.25, 0); let y = plateY + 13 + (availH - total) / 2;
+        const FILL = ["#ffe600", "#00e5ff", "#ff6bd6"], SHADOW = ["#ff2e93", "#7b2cff", "#7b2cff"];
+        g.textBaseline = "alphabetic"; g.textAlign = "left";
+        lines.forEach((ln, i) => {
+          const sz = sizes[i], by = y + sz * 1.0, d = Math.max(3, Math.round(sz * 0.09)); g.font = font(sz);
+          g.fillStyle = INK; g.fillText(ln, left + d + 2, by + d + 2);
+          g.fillStyle = SHADOW[i % 3]; g.fillText(ln, left + d, by + d);
+          g.fillStyle = FILL[i % 3]; g.fillText(ln, left, by); y += sz * 1.25;
+        });
+      } else {
+        const fit = fitHeadline(g, headText.replace(/\|/g, " "), hw, F.band - 24, F.headFont);
+        g.textBaseline = "alphabetic"; g.textAlign = "left"; g.lineJoin = "round";
+        const lineH = fit.s * 0.98, total = lineH * fit.lines.length; let by = (F.band - total) / 2 + fit.s * 0.84 + 2;
+        fit.lines.forEach((ln, i) => {
+          g.font = `${fit.s}px Bangers`;
+          g.fillStyle = INK; g.fillText(ln, hx + 5, by + 5);
+          g.lineWidth = Math.max(7, fit.s * 0.1); g.strokeStyle = INK; g.strokeText(ln, hx, by);
+          g.fillStyle = HEAD_COLORS[i % HEAD_COLORS.length]; g.fillText(ln, hx, by); by += lineH;
+        });
+      }
 
       // pictures: a loose, slightly cluttered pile of tilted photos, the biggest first
       const use = selected.slice(0, PLACE.length);
@@ -337,12 +376,12 @@
     }
 
     // ---------- wiring ----------
-    HEADLINES.forEach((h) => { const o = document.createElement("option"); o.value = h; o.textContent = h; $("headSel").appendChild(o); });
+    HEADLINES.forEach((h) => { const o = document.createElement("option"); o.value = h; o.textContent = h.replace("|", " "); $("headSel").appendChild(o); });
     $("caption").value = captionText();
     document.querySelectorAll("#fmtRow button").forEach((b) => b.addEventListener("click", () => {
       fmt = b.dataset.fmt; document.querySelectorAll("#fmtRow button").forEach((x) => x.classList.toggle("on", x === b)); render();
     }));
-    ["headSel", "headCustom", "subText", "logoBg"].forEach((id) => $(id).addEventListener("input", render));
+    ["headSel", "headCustom", "headStyle", "subText", "logoBg"].forEach((id) => $(id).addEventListener("input", render));
     $("findBox").addEventListener("input", drawLists);
     $("shuffleBtn").addEventListener("click", () => { autoPick(); refresh(); });
     $("clearBtn").addEventListener("click", () => { selected = []; refresh(); });
