@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Daily pick | Vintage Play Collectables</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Bangers&family=Nunito:wght@400;700;800&family=Press+Start+2P&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script src="/config.js"></script>
+  <style>
+    /* Daily pick: one item, one picture, one blurb with tags. Posted whenever you feel like it (no schedule). */
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Nunito', system-ui, sans-serif; background: #f4f4f4; color: #111; }
+    header.bar { background: #111; color: #fff; padding: 0.8rem 1rem; display: flex; gap: 0.8rem; align-items: baseline; flex-wrap: wrap; }
+    header.bar h1 { margin: 0; font-family: 'Bangers', cursive; font-weight: 400; letter-spacing: 0.04em; font-size: 1.6rem; color: #ffd21f; }
+    header.bar span { color: #cfcfcf; font-size: 0.9rem; }
+    header.bar a { color: #ffd21f; }
+    main { display: grid; gap: 1.2rem; padding: 1rem; max-width: 1180px; margin: 0 auto; grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 900px) { main { grid-template-columns: minmax(0, 460px) minmax(0, 1fr); align-items: start; } }
+    .stage { background: #fff; border: 2px solid #111; border-radius: 10px; padding: 0.7rem; position: sticky; top: 0.6rem; }
+    .stage canvas { display: block; width: 100%; height: auto; background: #fff; border: 1px solid #ddd; }
+    .panel { background: #fff; border: 2px solid #111; border-radius: 10px; padding: 1rem; display: grid; gap: 1.1rem; }
+    h2 { margin: 0 0 0.4rem; font-size: 0.95rem; letter-spacing: 0.05em; text-transform: uppercase; }
+    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+    button, select, input[type=text], textarea { font: inherit; }
+    button { cursor: pointer; border: 2px solid #111; background: #fff; border-radius: 8px; padding: 0.4rem 0.8rem; font-weight: 800; }
+    button:hover { background: #ffd21f; }
+    button.on { background: #111; color: #fff; }
+    button.big { background: #ffd21f; font-size: 1.05rem; padding: 0.65rem 1.1rem; }
+    button.big:hover { background: #ffe25a; }
+    input[type=text], select, textarea { width: 100%; border: 2px solid #111; border-radius: 8px; padding: 0.45rem 0.6rem; background: #fff; }
+    textarea { min-height: 190px; resize: vertical; }
+    label.chk { display: flex; gap: 0.5rem; align-items: center; font-weight: 700; margin-top: 0.5rem; }
+    :focus-visible { outline: 3px solid #2f7d78; outline-offset: 2px; }
+    .hint { color: #555; font-size: 0.85rem; margin: 0.2rem 0 0; }
+    .status { min-height: 1.2rem; font-weight: 700; }
+    .itemline { font-weight: 800; font-size: 1.05rem; margin: 0.5rem 0 0; }
+  </style>
+</head>
+<body>
+  <header class="bar"><h1>Daily pick</h1><span>One item, one picture, one caption. Post it any time you like, no schedule. <a href="/ad">Multi-picture ads are at /ad</a></span></header>
+  <main>
+    <div class="stage">
+      <canvas id="cv" width="1080" height="1350" aria-label="Daily pick preview"></canvas>
+      <p class="hint" id="hint"></p>
+    </div>
+
+    <div class="panel">
+      <div>
+        <h2>1. Pick an item</h2>
+        <div class="row">
+          <button type="button" class="big" id="randBtn">Surprise me</button>
+          <button type="button" id="newBtn">Newest listing</button>
+          <button type="button" id="photoBtn">Next photo</button>
+        </div>
+        <select id="catSel" aria-label="Type" style="margin-top:0.5rem;"><option value="">Any type (mixes them up)</option></select>
+        <p class="itemline" id="itemLine">Loading...</p>
+        <div class="row" style="margin-top:0.5rem;">
+          <button type="button" id="postedBtn">I posted this one</button>
+          <button type="button" id="resetBtn">Forget what I posted</button>
+        </div>
+        <p class="hint" id="postedHint"></p>
+      </div>
+
+      <div>
+        <h2>2. Picture</h2>
+        <select id="lookSel" aria-label="Look">
+          <option value="bright">Look: bright and colourful</option>
+          <option value="night">Look: 80s night</option>
+          <option value="plain">Look: photo only (no frame or words)</option>
+        </select>
+        <select id="tagSel" aria-label="Label on the picture" style="margin-top:0.4rem;">
+          <option value="auto">Label: automatic</option>
+          <option value="TODAY'S PICK">Label: TODAY'S PICK</option>
+          <option value="NEW ARRIVAL">Label: NEW ARRIVAL</option>
+          <option value="RANDOM FIND">Label: RANDOM FIND</option>
+          <option value="BLAST FROM THE PAST">Label: BLAST FROM THE PAST</option>
+          <option value="JUST LISTED">Label: JUST LISTED</option>
+          <option value="">Label: none</option>
+        </select>
+      </div>
+
+      <div>
+        <h2>3. Caption</h2>
+        <textarea id="caption" aria-label="Caption"></textarea>
+        <label class="chk"><input type="checkbox" id="priceChk" /> Put the price in the caption</label>
+        <div class="row" style="margin-top:0.5rem;"><button type="button" id="blurbBtn">Another blurb</button><button type="button" id="copyBtn">Copy caption</button></div>
+      </div>
+
+      <div>
+        <h2>4. Download</h2>
+        <button type="button" class="big" id="dlBtn">Download picture (PNG)</button>
+        <p class="status" id="status"></p>
+        <p class="hint">Instagram: post the picture with the caption, link in bio. Facebook: same caption, the link is clickable there.</p>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const W = 1080, H = 1350, INK = "#111", YELLOW = "#ffd21f", RED = "#e4202d";
+    const SITE = (typeof SITE_URL === "string" && SITE_URL) ? SITE_URL.replace(/\/+$/, "") : "https://www.vintageplay.ca";
+    const SITE_SHORT = SITE.replace(/^https?:\/\/(www\.)?/, "");
+    const FRAMES = ["#ff3b5c", "#2b59ff", "#ffb703", "#06b6a4", "#8a2be2", "#ff7b00"];
+    const CAT_WEIGHT = { games: 4, movies: 2, music: 2, toys: 1.5, comics: 1.5 }; // every other type (books, board games, memorabilia ...) counts 0.5
+    const CAT_LABEL = { games: "Video games", comics: "Comics", movies: "Movies", music: "Music", toys: "Toys", "board-games": "Board games", books: "Books", memorabilia: "Memorabilia", electronics: "Electronics", "trading-cards": "Trading cards" };
+    const $ = (id) => document.getElementById(id);
+    const cv = $("cv"), ctx = cv.getContext("2d");
+    let all = [], brands = {}, cur = null, photoIdx = 0, mode = "random", seed = 1, blurbSeed = 0, newestPos = 0, imgCache = new Map();
+    const store = {
+      get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+      set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+    };
+
+    function photoSrc(u) {
+      const m = /^https?:\/\/img\.vintageplay\.ca\/(.+)$/.exec(u || "");
+      if (m && !/^(localhost|127\.)/.test(location.hostname)) return "/img/" + m[1];
+      return u;
+    }
+    function loadImage(src) {
+      if (imgCache.has(src)) return imgCache.get(src);
+      const p = new Promise((res) => {
+        const im = new Image(); im.crossOrigin = "anonymous"; im.onload = () => res(im);
+        im.onerror = () => {
+          // only when testing on this computer: show the picture anyway (the saved file would not work there); on the real site photos come through /img/
+          if (/^(localhost|127\.)/.test(location.hostname)) { const i2 = new Image(); i2.onload = () => res(i2); i2.onerror = () => res(null); i2.src = src; } else res(null);
+        };
+        im.src = src;
+      });
+      imgCache.set(src, p); return p;
+    }
+    function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+    function hexA(h, a) { const n = parseInt(h.slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; }
+    function rng(s) { return function () { s |= 0; s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+    function wrapLines(g, text, maxW) {
+      const words = text.split(/\s+/).filter(Boolean), lines = []; let c = "";
+      for (const w of words) { const t = c ? c + " " + w : w; if (g.measureText(t).width <= maxW || !c) c = t; else { lines.push(c); c = w; } }
+      if (c) lines.push(c); return lines;
+    }
+    function fitOne(g, text, font, maxW, start) { let s = start; do { g.font = font.replace("{s}", s); if (g.measureText(text).width <= maxW) break; s -= 2; } while (s > 14); return s; }
+    function qrDraw(g, text, x, y, size) {
+      const qr = qrcode(0, "M"); qr.addData(text); qr.make(); const n = qr.getModuleCount(), cell = size / n; g.fillStyle = "#000";
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) g.fillRect(Math.round(x + c * cell), Math.round(y + r * cell), Math.ceil(cell), Math.ceil(cell));
+    }
+
+    // ---------- item text helpers ----------
+    function cleanTitle(t) { return String(t || "").replace(/\s*\((DVD|CD|VHS|Blu-ray|HD DVD|8-Track|Cassette)\)\s*$/i, "").trim(); }
+    function systemLabel(it) {
+      if (!it.brand) return "";
+      const b = brands[it.brand]; const l = b ? b.label : "";
+      if (it.category === "games") return /^PC/i.test(l) ? "PC" : l;
+      return "";
+    }
+    function formatLabel(it) {
+      const t = String(it.title || ""), m = /\((DVD|CD|VHS|Blu-ray|HD DVD|8-Track|Cassette)\)\s*$/i.exec(t); if (m) return m[1];
+      if (it.category === "movies" || it.category === "music") { const b = brands[it.brand]; return b ? b.label : ""; }
+      return "";
+    }
+    function displayTitle(it) { const sys = systemLabel(it); return cleanTitle(it.title) + (sys ? " (" + sys + ")" : ""); }
+
+    // ---------- the picture ----------
+    function tagText() { const v = $("tagSel").value; if (v !== "auto") return v; return mode === "newest" ? "NEW ARRIVAL" : ["TODAY'S PICK", "RANDOM FIND", "BLAST FROM THE PAST"][seed % 3]; }
+    async function render() {
+      await Promise.all([document.fonts.load("40px Bangers"), document.fonts.load('30px "Press Start 2P"'), document.fonts.load('40px "Alfa Slab One"'), document.fonts.load("800 30px Nunito")]);
+      const g = ctx, look = $("lookSel").value; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
+      const im = cur && cur.photo_urls && cur.photo_urls.length ? await loadImage(photoSrc(cur.photo_urls[photoIdx % cur.photo_urls.length])) : null;
+      if (look === "plain") {
+        g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+        if (im) { const r = Math.min((W - 80) / im.width, (H - 80) / im.height), w = im.width * r, h = im.height * r; g.drawImage(im, (W - w) / 2, (H - h) / 2, w, h); }
+        return;
+      }
+      const night = look === "night";
+      // backdrop
+      if (night) {
+        const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, "#0b0222"); sky.addColorStop(0.5, "#2a0a5e"); sky.addColorStop(0.85, "#8a1aa8"); sky.addColorStop(1, "#ff2e93");
+        g.fillStyle = sky; g.fillRect(0, 0, W, H);
+        const R = rng(seed + 3); for (let i = 0; i < 110; i++) { g.globalAlpha = 0.35 + R() * 0.6; g.fillStyle = "#fff"; g.fillRect(R() * W, R() * H * 0.7, 1 + R() * 2.2, 1 + R() * 2.2); } g.globalAlpha = 1;
+        const hy = H * 0.82; g.fillStyle = "#12023a"; g.fillRect(0, hy, W, H - hy); g.strokeStyle = "#00e5ff"; g.lineWidth = 2.5; g.globalAlpha = 0.6;
+        for (let i = -16; i <= 16; i++) { g.beginPath(); g.moveTo(W / 2 + i * 40, hy); g.lineTo(W / 2 + i * 190, H); g.stroke(); }
+        for (let k = 1; k <= 6; k++) { const y = hy + (H - hy) * Math.pow(k / 6, 2); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+        g.globalAlpha = 1; g.fillStyle = "#00e5ff"; g.fillRect(0, hy - 2, W, 4);
+      } else {
+        g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+        [["#ff5d8f", 0, 0, 0.2, 760], ["#3a86ff", W, H * 0.26, 0.17, 680], ["#ffd21f", 0, H * 0.62, 0.28, 760], ["#2ec4b6", W, H, 0.24, 800]].forEach(([c, x, y, a, r]) => {
+          const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, hexA(c, a)); gr.addColorStop(1, hexA(c, 0)); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+        });
+      }
+      // logo sticker (blue) top left
+      if (!window.logoImg) window.logoImg = await loadImage("/logo.png");
+      const lg = window.logoImg;
+      if (lg) {
+        const lh = 104, lw = lh * lg.width / lg.height, pad = 16, sw = lw + pad * 2, sh = lh + pad * 1.1;
+        g.save(); g.translate(40 + sw / 2, 34 + sh / 2); g.rotate(-0.025); g.translate(-sw / 2, -sh / 2);
+        g.fillStyle = INK; rr(g, 5, 5, sw, sh, 16); g.fill();
+        const gr = g.createLinearGradient(0, 0, sw, sh); gr.addColorStop(0, "#2b59ff"); gr.addColorStop(1, "#8a2be2"); g.fillStyle = gr; rr(g, 0, 0, sw, sh, 16); g.fill();
+        g.lineWidth = 4; g.strokeStyle = INK; g.stroke(); g.drawImage(lg, pad, (sh - lh) / 2, lw, lh); g.restore();
+      }
+      // label plate top right (arcade style)
+      const tag = tagText();
+      if (tag) {
+        const sz = fitOne(g, tag, '{s}px "Press Start 2P"', 560, 34); g.font = `${sz}px "Press Start 2P"`;
+        const tw = g.measureText(tag).width, pw = tw + 64, ph = sz + 52, px = W - 40 - pw, py = 44;
+        g.fillStyle = INK; rr(g, px + 5, py + 5, pw, ph, 16); g.fill();
+        const pg = g.createLinearGradient(0, py, 0, py + ph); pg.addColorStop(0, "#1b0a4e"); pg.addColorStop(1, "#4a1286");
+        g.save(); rr(g, px, py, pw, ph, 16); g.fillStyle = pg; g.fill(); g.clip();
+        [["#ff2e93", 0], ["#ff8a00", 1], ["#ffe600", 2]].forEach(([c, i]) => { g.fillStyle = c; g.fillRect(px, py + ph - 12 + i * 4, pw, 4.5); }); g.restore();
+        g.lineWidth = 4; g.strokeStyle = INK; rr(g, px, py, pw, ph, 16); g.stroke(); g.lineWidth = 2.5; g.strokeStyle = "#00e5ff"; rr(g, px + 6, py + 6, pw - 12, ph - 12, 11); g.stroke();
+        g.textBaseline = "alphabetic"; g.textAlign = "left"; g.font = `${sz}px "Press Start 2P"`;
+        g.fillStyle = INK; g.fillText(tag, px + 34 + 3, py + 24 + sz + 3 - 2); g.fillStyle = "#ffe600"; g.fillText(tag, px + 34, py + 24 + sz - 2);
+      }
+      // the photo in a tilted frame
+      const fx = 90, fy = 210, fw = 900, fh = 830, rot = ((seed % 5) - 2) * 0.006 - 0.008, frame = FRAMES[seed % FRAMES.length];
+      g.save(); g.translate(fx + fw / 2, fy + fh / 2); g.rotate(rot); g.translate(-fw / 2, -fh / 2);
+      g.fillStyle = INK; rr(g, 9, 9, fw, fh, 14); g.fill();
+      g.fillStyle = "#fff"; rr(g, 0, 0, fw, fh, 14); g.fill();
+      if (im) { const m = 26, r = Math.min((fw - m * 2) / im.width, (fh - m * 2) / im.height), w = im.width * r, h = im.height * r; g.drawImage(im, (fw - w) / 2, (fh - h) / 2, w, h); }
+      g.lineWidth = 12; g.strokeStyle = frame; rr(g, 6, 6, fw - 12, fh - 12, 10); g.stroke(); g.lineWidth = 4; g.strokeStyle = INK; rr(g, 0, 0, fw, fh, 14); g.stroke(); g.restore();
+      // title on a yellow bar
+      const title = cur ? displayTitle(cur).toUpperCase() : "";
+      if (title) {
+        let s = 64, lines; for (; s >= 36; s -= 2) { g.font = `${s}px Bangers`; lines = wrapLines(g, title, W - 200); if (lines.length <= 2 && lines.every((l) => g.measureText(l).width <= W - 200)) break; }
+        g.font = `${s}px Bangers`; lines = wrapLines(g, title, W - 200).slice(0, 2);
+        const bh = lines.length * s * 1.05 + 26, bw = Math.min(W - 120, Math.max(...lines.map((l) => g.measureText(l).width)) + 70), by = 1062;
+        g.save(); g.translate(W / 2, by + bh / 2); g.rotate(-0.012); g.fillStyle = INK; g.fillRect(-bw / 2 + 6, -bh / 2 + 6, bw, bh); g.fillStyle = YELLOW; g.fillRect(-bw / 2, -bh / 2, bw, bh);
+        g.lineWidth = 4; g.strokeStyle = INK; g.strokeRect(-bw / 2, -bh / 2, bw, bh);
+        g.fillStyle = INK; g.textAlign = "center"; g.textBaseline = "alphabetic"; lines.forEach((l, i) => g.fillText(l, 0, -bh / 2 + 13 + s * 0.88 + i * s * 1.05)); g.restore();
+      }
+      // QR + address
+      const cardS = 130, cardX = 50, cardY = 1190;
+      g.fillStyle = "#3a86ff"; rr(g, cardX + 6, cardY + 6, cardS, cardS, 14); g.fill(); g.fillStyle = "#fff"; rr(g, cardX, cardY, cardS, cardS, 14); g.fill(); g.lineWidth = 5; g.strokeStyle = INK; g.stroke();
+      const p = Math.round(cardS * 0.07); qrDraw(g, SITE + "/", cardX + p, cardY + p, cardS - p * 2);
+      const tx = cardX + cardS + 30, tw2 = W - 40 - tx; g.textAlign = "left";
+      const l1 = fitOne(g, "SCAN TO SHOP", '{s}px "Alfa Slab One"', tw2, 44), l2 = fitOne(g, SITE_SHORT, '{s}px "Alfa Slab One"', tw2, 40), s3 = fitOne(g, "Online only for now  •  Shipping across Canada", "800 {s}px Nunito", tw2, 26);
+      const blockH = l1 + l2 + s3 + 22, top = cardY + cardS / 2 - blockH / 2, light = night;
+      g.fillStyle = light ? "#fff" : INK; g.font = `${l1}px "Alfa Slab One"`; g.fillText("SCAN TO SHOP", tx, top + l1 * 0.85);
+      g.fillStyle = light ? "#ffe600" : RED; g.font = `${l2}px "Alfa Slab One"`; g.fillText(SITE_SHORT, tx, top + l1 + 8 + l2 * 0.85);
+      g.fillStyle = light ? "#e8dcff" : "#555"; g.font = `800 ${s3}px Nunito`; g.fillText("Online only for now  •  Shipping across Canada", tx, top + l1 + l2 + 22 + s3 * 0.8);
+    }
+
+    // ---------- caption ----------
+    const HOOKS = {
+      games: ["Pick of the day:", "Remember this one?", "Blast from the past:", "Press start on this one:", "Look what turned up:"],
+      comics: ["Fresh from the longbox:", "Comic find of the day:", "Pulled from the stacks:", "Look what turned up:"],
+      movies: ["Movie night find:", "Physical media isn't dead:", "Pop this in the player:", "Look what turned up:"],
+      music: ["Dig out the stereo:", "Spin this one:", "Music find of the day:", "Look what turned up:"],
+      toys: ["Nostalgia alert:", "Toy box treasure:", "Look what turned up:", "Pure childhood:"],
+      other: ["Today's find:", "Look what turned up:", "Something different today:"],
+    };
+    const ASKS = { games: ["Did you own this one?", "What was your favourite game on this system?", "Who else played this to death?"], comics: ["Do you collect this series?", "Who's your favourite character?"], movies: ["How many times have you watched it?", "Quote your favourite line below."], music: ["Which album did you wear out?", "Name a song from this one."], toys: ["Did you have one as a kid?", "Who else had a toy box full of these?"], other: ["Does this bring back memories?"] };
+    const CTAS = ["Ships across Canada. Link in bio: " + SITE_SHORT, "See it and more at " + SITE_SHORT + " (link in bio). Shipping across Canada.", "Find it at " + SITE_SHORT + ", shipping across Canada. Link in bio."];
+    const FRANCHISE_TAGS = [[/mario/i, "#mario"], [/zelda/i, "#zelda"], [/sonic/i, "#sonic"], [/pok[eé]mon|pikachu/i, "#pokemon"], [/star ?fox/i, "#starfox"], [/donkey kong/i, "#donkeykong"], [/metroid/i, "#metroid"], [/pac-?man/i, "#pacman"], [/batman/i, "#batman"], [/spider-?man/i, "#spiderman"], [/x-?men/i, "#xmen"], [/transformers|optimus/i, "#transformers"], [/star wars/i, "#starwars"], [/skylanders/i, "#skylanders"], [/simpsons/i, "#thesimpsons"], [/disney/i, "#disney"], [/lego/i, "#lego"], [/harry potter/i, "#harrypotter"], [/final fantasy/i, "#finalfantasy"], [/street fighter/i, "#streetfighter"], [/mortal kombat/i, "#mortalkombat"], [/tony hawk/i, "#tonyhawk"], [/halo/i, "#halo"]];
+    const CAT_TAGS = {
+      games: ["#retrogaming", "#vintagegames", "#videogamecollector", "#gamecollector", "#gamingnostalgia"],
+      comics: ["#comicbooks", "#comiccollector", "#vintagecomics", "#comicsofinstagram"],
+      movies: ["#dvdcollector", "#physicalmedia", "#moviecollector", "#movienight"],
+      music: ["#cdcollector", "#physicalmedia", "#musiccollector", "#oldschoolmusic"],
+      toys: ["#vintagetoys", "#toycollector", "#nostalgia", "#80skid", "#90skid"],
+      other: ["#collectibles", "#vintagefinds", "#nostalgia"],
+    };
+    const SYS_TAGS = { nes: ["#nes", "#nintendo"], snes: ["#snes", "#supernintendo"], n64: ["#nintendo64", "#n64"], gamecube: ["#gamecube", "#nintendo"], wii: ["#wii", "#nintendo"], "wii-u": ["#wiiu", "#nintendo"], gameboy: ["#gameboy", "#nintendo"], gba: ["#gameboyadvance", "#nintendo"], ps1: ["#ps1", "#playstation"], ps2: ["#ps2", "#playstation"], ps3: ["#ps3", "#playstation"], ps4: ["#ps4", "#playstation"], psp: ["#psp", "#playstation"], xbox: ["#xbox", "#originalxbox"], "xbox-360": ["#xbox360"], genesis: ["#segagenesis", "#sega"], dreamcast: ["#dreamcast", "#sega"], "atari-2600": ["#atari2600", "#atari"], intellivision: ["#intellivision"], "vic-20": ["#vic20", "#commodore"], pc: ["#pcgaming", "#retropc"], dc: ["#dccomics"], marvel: ["#marvelcomics", "#marvel"], image: ["#imagecomics"], dvd: ["#dvd"], vhs: ["#vhs", "#vhscollector"], "blu-ray": ["#bluray"], cd: ["#cds"], "8-track": ["#8track", "#vintagemusic"] };
+    const pickS = (arr, n) => arr[Math.abs(n) % arr.length];
+    function buildCaption() {
+      if (!cur) return "";
+      const cat = HOOKS[cur.category] ? cur.category : "other", n = blurbSeed + seed, fmt = formatLabel(cur);
+      const title = cleanTitle(cur.title), sys = systemLabel(cur);
+      const hook = mode === "newest" ? "Just listed:" : pickS(HOOKS[cat], n);
+      const what = title + (sys ? " for " + sys : fmt && !new RegExp(fmt, "i").test(title) ? " on " + fmt : "");
+      const price = $("priceChk").checked && cur.asking_price != null ? "\n\nPrice: $" + Number(cur.asking_price).toFixed(2) + " CAD." : "";
+      const ask = pickS(ASKS[cat], n + 1);
+      const tags = ["#vintageplay"];
+      FRANCHISE_TAGS.forEach(([r, t]) => { if (r.test(cur.title)) tags.push(t); });
+      (SYS_TAGS[cur.brand] || []).forEach((t) => tags.push(t));
+      const ct = CAT_TAGS[cat].slice(); for (let i = 0; i < ct.length; i++) { const j = (i + n) % ct.length; [ct[i], ct[j]] = [ct[j], ct[i]]; }
+      ct.slice(0, 4).forEach((t) => tags.push(t));
+      ["#retrocollector", "#vintagecollectables", "#shopcanadian", "#bramptonontario"].forEach((t) => tags.push(t));
+      const uniq = [...new Set(tags)].slice(0, 14);
+      return `${hook} ${what}.${price}\n\n${ask}\n\n${pickS(CTAS, n)}\n\n${uniq.join(" ")}`;
+    }
+    function refreshCaption() { $("caption").value = buildCaption(); }
+
+    // ---------- picking ----------
+    const posted = () => new Set(store.get("vpPosted", []));
+    function pool() {
+      const p = posted(), cat = $("catSel").value;
+      return all.filter((it) => !p.has(it.id) && (!cat || it.category === cat));
+    }
+    function setCur(it, m) {
+      cur = it; mode = m; photoIdx = 0; seed = Math.floor(Math.random() * 1e6); blurbSeed = 0;
+      $("itemLine").textContent = it ? displayTitle(it) + "  [" + (CAT_LABEL[it.category] || it.category) + "]" : "Nothing left to pick (clear the posted list or change the type).";
+      const left = pool().length; $("postedHint").textContent = posted().size + " marked as posted; " + left + " left to pick from" + ($("catSel").value ? " in this type." : ".");
+      refreshCaption(); render();
+    }
+    function pickRandom() {
+      let items = pool(); if (!items.length) return setCur(null, "random");
+      const cat = $("catSel").value;
+      if (!cat) {
+        // choose the TYPE first (games a bit more often, comics not so much), never the same type twice in a row, then a random item of it
+        const last = store.get("vpLastCat", ""), cats = [...new Set(items.map((i) => i.category))].filter((c) => c !== last || cats0(items).length < 2);
+        const wts = cats.map((c) => CAT_WEIGHT[c] || 0.5); let r = Math.random() * wts.reduce((a, b) => a + b, 0), chosen = cats[cats.length - 1];
+        for (let i = 0; i < cats.length; i++) { r -= wts[i]; if (r <= 0) { chosen = cats[i]; break; } }
+        items = items.filter((i) => i.category === chosen);
+      }
+      const it = items[Math.floor(Math.random() * items.length)]; store.set("vpLastCat", it.category); setCur(it, "random");
+    }
+    function cats0(items) { return [...new Set(items.map((i) => i.category))]; }
+    function pickNewest() {
+      const items = pool().slice().sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+      if (!items.length) return setCur(null, "newest");
+      newestPos = Math.min(newestPos, items.length - 1); setCur(items[newestPos], "newest");
+    }
+
+    // ---------- wiring ----------
+    $("randBtn").addEventListener("click", pickRandom);
+    $("newBtn").addEventListener("click", () => { if (mode === "newest") newestPos++; else newestPos = 0; pickNewest(); });
+    $("photoBtn").addEventListener("click", () => { if (cur && cur.photo_urls && cur.photo_urls.length > 1) { photoIdx++; render(); } else $("status").textContent = "This item only has one photo."; });
+    $("catSel").addEventListener("change", () => { newestPos = 0; mode === "newest" ? pickNewest() : pickRandom(); });
+    ["lookSel", "tagSel"].forEach((id) => $(id).addEventListener("input", render));
+    $("priceChk").addEventListener("change", refreshCaption);
+    $("blurbBtn").addEventListener("click", () => { blurbSeed++; refreshCaption(); });
+    $("copyBtn").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("caption").value); $("status").textContent = "Caption copied."; } catch (e) { $("caption").select(); $("status").textContent = "Press Ctrl+C to copy."; } });
+    $("postedBtn").addEventListener("click", () => { if (!cur) return; const p = posted(); p.add(cur.id); store.set("vpPosted", [...p]); $("status").textContent = "Marked as posted. It won't come up again."; mode === "newest" ? pickNewest() : pickRandom(); });
+    $("resetBtn").addEventListener("click", () => { if (confirm("Forget everything you marked as posted? Those items can come up again.")) { store.set("vpPosted", []); mode === "newest" ? pickNewest() : pickRandom(); } });
+    $("dlBtn").addEventListener("click", async () => {
+      if (!cur) return; $("status").textContent = "Building the picture..."; await render();
+      try {
+        cv.toBlob((b) => {
+          if (!b) { $("status").textContent = "Couldn't save the picture. Open this page from vintageplay.ca/pick and try again."; return; }
+          const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "Vintage Play pick - " + cleanTitle(cur.title).replace(/[^a-z0-9]+/gi, " ").trim() + ".png";
+          document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); $("status").textContent = "Saved to your Downloads folder.";
+        }, "image/png");
+      } catch (e) { $("status").textContent = "Couldn't save the picture. Open this page from vintageplay.ca/pick and try again."; }
+    });
+
+    (async function init() {
+      const [{ data: br }] = await Promise.all([supabaseClient.from("brands").select("slug,label,category")]);
+      (br || []).forEach((b) => { brands[b.slug] = b; });
+      let off = 0, rows = [];
+      while (true) {
+        const { data, error } = await supabaseClient.from("items").select("id, title, category, brand, photo_urls, asking_price, created_at").neq("status", "sold").is("on_hold_at", null).order("id", { ascending: true }).range(off, off + 999);
+        if (error || !data) break; rows = rows.concat(data); if (data.length < 1000) break; off += 1000;
+      }
+      const seen = new Set(); all = [];
+      for (const it of rows) { if (!Array.isArray(it.photo_urls) || !it.photo_urls.length) continue; const k = (it.title || "").toLowerCase(); if (seen.has(k)) continue; seen.add(k); all.push(it); }
+      const cats = [...new Set(all.map((i) => i.category))].sort((a, b) => (CAT_LABEL[a] || a).localeCompare(CAT_LABEL[b] || b));
+      cats.forEach((c) => { const o = document.createElement("option"); o.value = c; o.textContent = CAT_LABEL[c] || c; $("catSel").appendChild(o); });
+      $("hint").textContent = all.length + " items with photos to pick from.";
+      pickRandom();
+    })();
+  </script>
+</body>
+</html>
