@@ -38,6 +38,9 @@
     :focus-visible { outline: 3px solid #2f7d78; outline-offset: 2px; }
     .hint { color: #555; font-size: 0.85rem; margin: 0.2rem 0 0; }
     .status { min-height: 1.2rem; font-weight: 700; }
+    .findlist { border: 2px solid #111; border-radius: 8px; background: #fff; margin-top: 0.3rem; max-height: 14rem; overflow-y: auto; }
+    .findlist button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #ddd; border-radius: 0; font-weight: 700; }
+    .findlist .none { padding: 0.5rem 0.6rem; color: #555; }
     .itemline { font-weight: 800; font-size: 1.05rem; margin: 0.5rem 0 0; }
   </style>
 </head>
@@ -58,6 +61,8 @@
           <button type="button" id="photoBtn">Next photo</button>
         </div>
         <select id="catSel" aria-label="Type" style="margin-top:0.5rem;"><option value="">Any type (mixes them up)</option></select>
+        <input type="text" id="findBox" placeholder="Or search for a specific item..." autocomplete="off" style="margin-top:0.5rem;" aria-label="Search for a specific item" />
+        <div id="findList" class="findlist" hidden></div>
         <p class="itemline" id="itemLine">Loading...</p>
         <div class="row" style="margin-top:0.5rem;">
           <button type="button" id="postedBtn">I posted this one</button>
@@ -321,6 +326,16 @@
       if (!items.length) return setCur(null, "newest");
       newestPos = Math.min(newestPos, items.length - 1); setCur(items[newestPos], "newest");
     }
+
+    function findItems() {
+      const q = $("findBox").value.trim().toLowerCase(), box = $("findList"); box.innerHTML = "";
+      if (q.length < 2) { box.hidden = true; return; }
+      const words = q.split(/\s+/), hits = all.filter((it) => { const t = String(it.title || "").toLowerCase(); return words.every((w) => t.includes(w)); }).slice(0, 25);
+      box.hidden = false;
+      if (!hits.length) { const d = document.createElement("div"); d.className = "none"; d.textContent = "No listing matches that."; box.appendChild(d); return; }
+      hits.forEach((it) => { const b = document.createElement("button"); b.type = "button"; b.textContent = displayTitle(it) + "  [" + (CAT_LABEL[it.category] || it.category) + "]"; b.addEventListener("click", () => { box.hidden = true; $("findBox").value = ""; setCur(it, "random"); }); box.appendChild(b); });
+    }
+    $("findBox").addEventListener("input", findItems);
 
     // ---------- wiring ----------
     $("randBtn").addEventListener("click", pickRandom);
