@@ -127,7 +127,7 @@
   </header>
 
   <div class="sale-banner" id="saleBanner" hidden></div>
-  <p class="online-note">We're <strong>online only for now</strong>. Shop any time, with shipping across Canada and local pickup by arrangement.</p>
+  <p class="online-note">We're <strong>online only for now</strong>. Shop any time, with shipping across Canada and local pickup by arrangement. <span class="online-follow" id="topFollow" hidden>Follow us: <span id="topFollowLinks"></span></span></p>
 
   <main>
     <div class="filters" id="filters"></div>
@@ -236,6 +236,7 @@
   <footer>
     <p class="footer-callout">Interested in an item? Message us on Kijiji, Facebook Marketplace, or eBay, or email <a href="mailto:info@vintageplay.ca?subject=Vintage%20Play%20question">info@vintageplay.ca</a>, to arrange purchase and pickup or shipping. We're online only for now.</p>
     <p class="footer-callout">Buying more than one item? We're always happy to work out a bundle deal — just ask!</p>
+    <p class="footer-follow" id="footerFollow" hidden><strong>Follow us for new finds:</strong> <span id="footerFollowLinks"></span></p>
     <button type="button" class="btn secondary" id="returnsToggleBtnFooter" style="margin-top:0.75rem;">Returns &amp; Warranty</button>
   </footer>
 
@@ -2160,6 +2161,24 @@
         }
       });
     }
+
+    // "Follow us" links (Facebook / Instagram) under the top notice and in the footer; only the ones with a url in config.js SELLER_PROFILES
+    function renderFollowLinks() {
+      const social = (typeof SELLER_PROFILES !== "undefined" ? SELLER_PROFILES : []).filter((p) => p.url && /facebook|instagram/i.test(p.label) && !/marketplace/i.test(p.label));
+      [["topFollow", "topFollowLinks"], ["footerFollow", "footerFollowLinks"]].forEach(([wrapId, linksId]) => {
+        const wrap = document.getElementById(wrapId), box = document.getElementById(linksId);
+        if (!wrap || !box) return;
+        box.innerHTML = "";
+        social.forEach((p, i) => {
+          if (i) box.appendChild(document.createTextNode(" · "));
+          const a = document.createElement("a");
+          a.href = p.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = p.label;
+          box.appendChild(a);
+        });
+        wrap.hidden = !social.length;
+      });
+    }
+    renderFollowLinks();
 
     function openContact() {
       renderSellerProfileLinks();

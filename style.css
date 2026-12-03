@@ -992,6 +992,9 @@ footer {
 
 footer a { color: var(--brick); font-weight: 700; }
 
+.footer-follow { font-size: 1rem; margin: 0.75rem 0 0; color: var(--ink); }
+.footer-follow a { font-size: 1.05rem; }
+
 /* Admin page */
 
 .admin-box {
@@ -1678,6 +1681,7 @@ header { position: relative; }
 }
 
 /* One-line "online only" notice under the header, so people stop asking where the booth is */
+.online-follow a { color: var(--brick); font-weight: 700; }
 .online-note {
   margin: 0;
   padding: 0.45rem 1rem;
