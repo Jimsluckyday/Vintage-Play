@@ -234,7 +234,10 @@
       }
       const barBottom = H - 184, by = title ? barBottom - bh : H - 288;
       // the photo, zoomed in to fill its area (no mat, no coloured frame, just a thin outline)
-      const fx = 50, fy = 190, fw = 980, fh = Math.min(860, by - 20 - fy), fit = $("fitSel").value;
+      let fx = 50, fy = 190, fw = 980, fh = Math.min(860, by - 20 - fy);
+      const fit = $("fitSel").value;
+      // "show the whole photo": the frame shrinks to the photo's own shape, so there are no white bars at the sides
+      if (im && fit === "whole") { const r0 = Math.min(fw / im.width, fh / im.height), w0 = Math.round(im.width * r0), h0 = Math.round(im.height * r0); fx += Math.round((fw - w0) / 2); fy += Math.round((fh - h0) / 2); fw = w0; fh = h0; }
       g.fillStyle = INK; rr(g, fx + 8, fy + 8, fw, fh, 12); g.fill();
       g.save(); rr(g, fx, fy, fw, fh, 12); g.clip(); g.fillStyle = "#fff"; g.fillRect(fx, fy, fw, fh);
       if (im) { const r = (fit === "whole" ? Math.min : Math.max)(fw / im.width, fh / im.height), w = im.width * r, h = im.height * r; g.drawImage(im, fx + (fw - w) / 2, fy + (fh - h) / 2, w, h); }
