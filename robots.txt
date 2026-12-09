@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /admin.html
+Disallow: /receipt.html
+Disallow: /ad.html
+Disallow: /pick.html
+Disallow: /thankyou-flyer.html
+Disallow: /api/
+
+Sitemap: https://www.vintageplay.ca/sitemap.xml

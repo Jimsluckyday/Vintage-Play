@@ -3,7 +3,18 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Vintage Play Collectables</title>
+  <title>Vintage Play Collectables | Retro Video Games, Movies, Music &amp; Toys | Canada</title>
+  <meta name="description" content="Shop thousands of retro video games, consoles, Blu-rays, DVDs, CDs, Transformers and collectibles. Fair prices in CAD, shipping across Canada and local pickup in Brampton, ON." />
+  <link rel="canonical" href="https://www.vintageplay.ca/" />
+  <meta property="og:site_name" content="Vintage Play Collectables" />
+  <meta property="og:title" content="Vintage Play Collectables | Retro Video Games, Movies, Music &amp; Toys" />
+  <meta property="og:description" content="Thousands of retro video games, movies, music, toys and collectibles. Shipping across Canada, local pickup in Brampton, ON." />
+  <meta property="og:url" content="https://www.vintageplay.ca/" />
+  <meta property="og:image" content="https://www.vintageplay.ca/logo.png" />
+  <meta property="og:type" content="website" />
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"OnlineStore","name":"Vintage Play Collectables","url":"https://www.vintageplay.ca/","logo":"https://www.vintageplay.ca/logo.png","description":"Retro video games, consoles, movies, music, toys and collectibles. Shipping across Canada, local pickup in Brampton, ON by arrangement.","areaServed":"CA","currenciesAccepted":"CAD","sameAs":["https://www.instagram.com/vintageplay/"]}
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Bangers&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet" />
@@ -2560,6 +2571,12 @@
       await loadAutoPromos();
       renderSaleBanner();
       await loadItems();
+      // ?item=<id> (the "Buy it in our shop" button on an /item/<id> page, or a shared link) opens that item.
+      {
+        const wanted = new URLSearchParams(location.search).get("item");
+        const hit = wanted && allItems.find((i) => i.id === wanted);
+        if (hit) openItemDetails(hit);
+      }
       // A code in the address (e.g. from a flyer QR code: ?code=SPRING10) or kept from earlier this visit.
       let startCode = new URLSearchParams(location.search).get("code");
       if (!startCode) {
