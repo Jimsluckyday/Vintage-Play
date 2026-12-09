@@ -47,6 +47,7 @@ function page({ title, description, canonical, image, jsonLd, body, status = 200
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet" />
+  <script src="/analytics.js"></script>
   ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, "\\u003c")}</script>` : ""}
   <style>
     :root { --bg:#f2e8d5; --card:#fffaf0; --ink:#2e2118; --soft:#6b5a48; --brick:#c2452f; --teal:#2f7d78; --line:#d8c7a8; }

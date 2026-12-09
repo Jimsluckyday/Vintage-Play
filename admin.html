@@ -424,6 +424,10 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="/config.js"></script>
   <script>
+    // Marks this device as the owner's so the visitor counter (analytics.js) never counts
+    // his own visits and refreshes of the shop on it.
+    try { localStorage.setItem("vp_owner", "1"); } catch (e) { /* storage blocked */ }
+
     // Matches RARE_THRESHOLD in index.html -- what the public site's Rare
     // Finds section and RARE badge use. Keep the two in sync if this changes.
     const RARE_THRESHOLD = 49.99;
