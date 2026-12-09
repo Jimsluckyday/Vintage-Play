@@ -4,7 +4,7 @@
 // opening admin.html on a device marks it (localStorage "vp_owner"), and from then on
 // this file loads nothing on that device. Blank token = counter off.
 (function () {
-  var CF_ANALYTICS_TOKEN = "";
+  var CF_ANALYTICS_TOKEN = "f0816820924a47da937d75743f97ea41";
   if (!CF_ANALYTICS_TOKEN) return;
   try {
     if (localStorage.getItem("vp_owner") === "1") return;
