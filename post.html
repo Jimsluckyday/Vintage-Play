@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Post maker | Vintage Play Collectables</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script src="/config.js"></script>
+  <script src="/tool-gate.js"></script>
+  <style>
+    /* Post maker: pick items from a drop-down, get one short paste-ready post (text + pictures) for Facebook groups / Marketplace.
+       Per-item prices only, never a bundle total (owner's rule). */
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Nunito', system-ui, sans-serif; background: #f4f4f4; color: #111; }
+    header.bar { background: #111; color: #fff; padding: 0.8rem 1rem; display: flex; gap: 0.8rem; align-items: baseline; flex-wrap: wrap; }
+    header.bar h1 { margin: 0; font-family: 'Bangers', cursive; font-weight: 400; letter-spacing: 0.04em; font-size: 1.6rem; color: #ffd21f; }
+    header.bar span { color: #cfcfcf; font-size: 0.9rem; }
+    main { display: grid; gap: 1.2rem; padding: 1rem; max-width: 1100px; margin: 0 auto; grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 900px) { main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
+    .panel { background: #fff; border: 2px solid #111; border-radius: 10px; padding: 1rem; display: grid; gap: 1.1rem; }
+    h2 { margin: 0 0 0.4rem; font-size: 0.95rem; letter-spacing: 0.05em; text-transform: uppercase; }
+    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+    button, select, input[type=text], textarea { font: inherit; }
+    button { cursor: pointer; border: 2px solid #111; background: #fff; border-radius: 8px; padding: 0.4rem 0.8rem; font-weight: 800; }
+    button:hover { background: #ffd21f; }
+    button.big { background: #ffd21f; font-size: 1.05rem; padding: 0.65rem 1.1rem; }
+    button.big:hover { background: #ffe25a; }
+    input[type=text], select, textarea { width: 100%; border: 2px solid #111; border-radius: 8px; padding: 0.45rem 0.6rem; background: #fff; }
+    textarea { min-height: 260px; resize: vertical; line-height: 1.4; }
+    :focus-visible { outline: 3px solid #2f7d78; outline-offset: 2px; }
+    .hint { color: #555; font-size: 0.85rem; margin: 0.2rem 0 0; }
+    .status { min-height: 1.2rem; font-weight: 700; }
+    .stack { display: grid; gap: 0.4rem; }
+    .chosen { display: grid; gap: 0.4rem; }
+    .pick { display: flex; gap: 0.5rem; align-items: center; border: 2px solid #111; border-radius: 8px; padding: 0.3rem 0.5rem; background: #fffbe6; }
+    .pick img { width: 44px; height: 44px; object-fit: cover; border: 2px solid #111; border-radius: 6px; flex: none; }
+    .pick .t { flex: 1; min-width: 0; font-weight: 700; font-size: 0.9rem; overflow-wrap: anywhere; }
+    .pick .p { font-weight: 800; white-space: nowrap; }
+    .pick button { padding: 0.1rem 0.5rem; }
+    .opts { display: grid; gap: 0.35rem; }
+    .opts label { display: flex; gap: 0.5rem; align-items: center; font-weight: 700; font-size: 0.92rem; }
+    .opts input[type=checkbox] { width: 1.1rem; height: 1.1rem; }
+    .pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 0.5rem; }
+    .pics button { padding: 0; aspect-ratio: 1/1; overflow: hidden; border-radius: 8px; background: #eee; }
+    .pics img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .empty { color: #666; font-style: italic; }
+  </style>
+</head>
+<body>
+  <header class="bar"><h1>Post maker</h1><span>Pick items from the lists, copy the text, download the pictures, post. Prices are per item only.</span></header>
+  <main>
+    <div class="panel">
+      <div>
+        <h2>1. Pick what to post</h2>
+        <div class="stack">
+          <select id="sysSel" aria-label="System or section"></select>
+          <input type="text" id="findBox" placeholder="Search by name (optional)" aria-label="Search by name" />
+          <select id="itemSel" aria-label="Item"></select>
+          <div class="row"><button type="button" id="addBtn" class="big">Add to post</button><span class="hint" id="countHint"></span></div>
+        </div>
+        <p class="hint">Add as many as you like to make one post with several items (a Genesis day, a few toys...). Each keeps its own price.</p>
+      </div>
+
+      <div>
+        <h2>2. In this post <span id="selCount" style="font-weight:400;text-transform:none;"></span></h2>
+        <div class="chosen" id="chosen"></div>
+        <div class="row" style="margin-top:0.5rem;"><button type="button" id="clearBtn">Clear all</button></div>
+      </div>
+
+      <div>
+        <h2>3. Options</h2>
+        <div class="opts">
+          <label><input type="checkbox" id="optPrice" checked /> Show prices</label>
+          <label><input type="checkbox" id="optCond" /> Add a short condition word, like (cartridge only)</label>
+          <label><input type="checkbox" id="optShip" checked /> Pickup / shipping line</label>
+          <label><input type="checkbox" id="optBundle" checked /> "Ask about bundles" line (never a bundle price)</label>
+          <label><input type="checkbox" id="optLink" /> Add a link to the shop</label>
+        </div>
+        <div class="row" style="margin-top:0.5rem;">
+          <label for="picsPer" style="font-weight:700;font-size:0.92rem;">Pictures per item</label>
+          <select id="picsPer" style="width:auto;"><option>1</option><option selected>2</option><option>3</option></select>
+        </div>
+        <p class="hint">The link is off to start with: some groups only allow business links from members who have followed their rules. Turn it on once you know the group is fine with it.</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div>
+        <h2>4. Text to paste</h2>
+        <textarea id="post" aria-label="Post text"></textarea>
+        <div class="row" style="margin-top:0.4rem;"><button type="button" id="copyBtn" class="big">Copy text</button></div>
+        <p class="status" id="status"></p>
+      </div>
+
+      <div>
+        <h2>5. Pictures <span id="picCount" style="font-weight:400;text-transform:none;"></span></h2>
+        <div class="row"><button type="button" id="dlAll">Download all pictures</button></div>
+        <div class="pics" id="pics" style="margin-top:0.5rem;"></div>
+        <p class="hint">Click one picture to download just that one. They are saved in the order of the list above, so the first item's pictures lead the post.</p>
+      </div>
+
+      <div>
+        <h2>6. Go post</h2>
+        <div class="row">
+          <a href="https://www.facebook.com/groups/1769863173247115" target="_blank" rel="noopener"><button type="button">Open GTA video game group</button></a>
+          <a href="https://www.facebook.com/marketplace/create/item" target="_blank" rel="noopener"><button type="button">New Marketplace listing</button></a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const SITE = (typeof SITE_URL === "string" && SITE_URL) ? SITE_URL.replace(/\/+$/, "") : "https://www.vintageplay.ca";
+    const $ = (id) => document.getElementById(id);
+    // How a system is written in a post (the site's own labels are longer or less familiar).
+    const NAMES = { genesis: "Sega Genesis", snes: "Super Nintendo", n64: "Nintendo 64", nes: "NES", ds: "Nintendo DS", "3ds": "Nintendo 3DS",
+      gameboy: "Game Boy", gba: "Game Boy Advance", saturn: "Sega Saturn", "master-system": "Sega Master System", "game-gear": "Sega Game Gear",
+      "sega-cd": "Sega CD", ps1: "PlayStation 1", ps2: "PlayStation 2", ps3: "PlayStation 3", ps4: "PlayStation 4", psp: "PSP", gamecube: "GameCube", wii: "Wii", "wii-u": "Wii U",
+      xbox: "Xbox", "xbox-360": "Xbox 360", "xbox-one": "Xbox One", dreamcast: "Dreamcast", "32x": "Sega 32X" };
+    let ITEMS = [], BRANDS = {}, CATS = {}, chosen = [];
+
+    const sysKey = (it) => it.brand || ("cat:" + (it.category || "other"));
+    function sysLabel(key) {
+      if (key.startsWith("cat:")) return CATS[key.slice(4)] || key.slice(4);
+      return (BRANDS[key] && BRANDS[key].label) || key;
+    }
+    function sysText(it) { // short system name for the post, games only
+      if (it.category !== "games" || !it.brand) return "";
+      return NAMES[it.brand] || (BRANDS[it.brand] && BRANDS[it.brand].label) || "";
+    }
+    function postTitle(it) {
+      const s = sysText(it);
+      return s && !it.title.toLowerCase().includes(s.toLowerCase()) ? `${it.title} - ${s}` : it.title;
+    }
+    const money = (n) => "$" + Number(n).toFixed(2);
+
+    async function load() {
+      const [cats, brands] = await Promise.all([
+        supabaseClient.from("categories").select("slug,label"),
+        supabaseClient.from("brands").select("slug,label,category"),
+      ]);
+      (cats.data || []).forEach((c) => { CATS[c.slug] = c.label; });
+      (brands.data || []).forEach((b) => { BRANDS[b.slug] = b; });
+      let off = 0, rows = [];
+      while (true) {
+        const { data, error } = await supabaseClient.from("items")
+          .select("id,title,category,brand,asking_price,completeness,quantity,photo_urls")
+          .neq("status", "sold").is("on_hold_at", null).gt("quantity", 0).order("id", { ascending: true }).range(off, off + 999);
+        if (error || !data) break; rows = rows.concat(data); if (data.length < 1000) break; off += 1000;
+      }
+      ITEMS = rows.filter((it) => Array.isArray(it.photo_urls) && it.photo_urls.length)
+        .sort((a, b) => a.title.localeCompare(b.title));
+      buildSystems();
+      renderItems();
+    }
+
+    function buildSystems() {
+      const counts = {};
+      ITEMS.forEach((it) => { const k = sysKey(it); counts[k] = (counts[k] || 0) + 1; });
+      const byCat = {};
+      Object.keys(counts).forEach((k) => {
+        const cat = k.startsWith("cat:") ? k.slice(4) : ((BRANDS[k] && BRANDS[k].category) || "other");
+        (byCat[cat] = byCat[cat] || []).push(k);
+      });
+      let html = `<option value="">Everything (use the search box)</option>`;
+      Object.keys(byCat).sort((a, b) => (CATS[a] || a).localeCompare(CATS[b] || b)).forEach((cat) => {
+        html += `<optgroup label="${esc(CATS[cat] || cat)}">`;
+        byCat[cat].sort((a, b) => sysLabel(a).localeCompare(sysLabel(b)))
+          .forEach((k) => { html += `<option value="${esc(k)}">${esc(sysLabel(k))} (${counts[k]})</option>`; });
+        html += `</optgroup>`;
+      });
+      $("sysSel").innerHTML = html;
+    }
+    function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+    function renderItems() {
+      const k = $("sysSel").value, q = $("findBox").value.trim().toLowerCase();
+      let list = ITEMS.filter((it) => (!k || sysKey(it) === k) && (!q || it.title.toLowerCase().includes(q)) && !chosen.some((c) => c.id === it.id));
+      const total = list.length; list = list.slice(0, 400);
+      $("itemSel").innerHTML = list.length
+        ? list.map((it) => `<option value="${esc(it.id)}">${esc(it.title)} - ${money(it.asking_price)}</option>`).join("")
+        : `<option value="">Nothing matches</option>`;
+      $("countHint").textContent = total > 400 ? `${total} match, showing the first 400. Search to narrow it.` : `${total} to pick from`;
+    }
+
+    function addItem() {
+      const id = $("itemSel").value; if (!id) return;
+      const it = ITEMS.find((x) => x.id === id); if (!it) return;
+      chosen.push(it); renderItems(); refresh();
+      // Move on to the next one in the list so several can be added quickly.
+    }
+    function removeItem(id) { chosen = chosen.filter((c) => c.id !== id); renderItems(); refresh(); }
+    function move(id, d) {
+      const i = chosen.findIndex((c) => c.id === id), j = i + d;
+      if (i < 0 || j < 0 || j >= chosen.length) return;
+      [chosen[i], chosen[j]] = [chosen[j], chosen[i]]; refresh();
+    }
+
+    function condWord(it) {
+      const c = (it.completeness || "").toLowerCase();
+      if (!c) return "";
+      if (c.includes("cartridge only") || c.includes("cart only")) return "cartridge only";
+      if (c.includes("sealed") || c.includes("new")) return "sealed";
+      if (c.includes("manual")) return c.includes("no manual") ? "no manual" : "complete with manual";
+      if (c.includes("disc only")) return "disc only";
+      return c;
+    }
+
+    function buildText() {
+      if (!chosen.length) return "";
+      const price = $("optPrice").checked, cond = $("optCond").checked;
+      const lines = [];
+      if (chosen.length === 1) {
+        const it = chosen[0], cw = cond ? condWord(it) : "";
+        lines.push(postTitle(it) + (cw ? ` (${cw})` : ""));
+        if (price) lines.push(money(it.asking_price));
+      } else {
+        const systems = new Set(chosen.map(sysText)), same = systems.size === 1 && [...systems][0];
+        lines.push(same ? `${same} games for sale:` : "For sale:");
+        chosen.forEach((it) => {
+          const cw = cond ? condWord(it) : "";
+          const sy = sysText(it), name = same || !sy || it.title.toLowerCase().includes(sy.toLowerCase()) ? it.title : `${it.title} (${sy})`;
+          lines.push(`${name}${cw ? ` (${cw})` : ""}${price ? " - " + money(it.asking_price) : ""}`);
+        });
+      }
+      lines.push("");
+      if ($("optShip").checked) lines.push("Pickup in Brampton, or we can ship anywhere in Canada.");
+      if ($("optBundle").checked && chosen.length > 1) lines.push("Message us if you want to bundle a few.");
+      if ($("optLink").checked) lines.push(chosen.length === 1 ? `${SITE}/item/${chosen[0].id}` : SITE);
+      return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    }
+
+    function picks() {
+      const n = Number($("picsPer").value) || 2, out = [];
+      chosen.forEach((it) => it.photo_urls.slice(0, n).forEach((u, i) => out.push({ url: u, name: `Vintage Play - ${it.title.replace(/[^A-Za-z0-9 \-']/g, "").slice(0, 50).trim()} ${i + 1}` })));
+      return out;
+    }
+
+    function refresh() {
+      $("selCount").textContent = chosen.length ? `(${chosen.length})` : "";
+      $("chosen").innerHTML = chosen.length ? chosen.map((it) => `
+        <div class="pick">
+          <img src="${esc(it.photo_urls[0])}" alt="" />
+          <span class="t">${esc(postTitle(it))}</span><span class="p">${money(it.asking_price)}</span>
+          <button type="button" data-up="${esc(it.id)}" aria-label="Move up">&uarr;</button>
+          <button type="button" data-down="${esc(it.id)}" aria-label="Move down">&darr;</button>
+          <button type="button" data-rm="${esc(it.id)}" aria-label="Remove">&times;</button>
+        </div>`).join("") : `<p class="empty">Nothing added yet. Pick a system above, choose a game and press Add to post.</p>`;
+      $("post").value = buildText();
+      const p = picks();
+      $("picCount").textContent = p.length ? `(${p.length})` : "";
+      $("pics").innerHTML = p.length ? p.map((x, i) => `<button type="button" data-pic="${i}" title="Download this picture"><img src="${esc(x.url)}" alt="" loading="lazy" /></button>`).join("") : `<p class="empty">Pictures appear here once something is added.</p>`;
+    }
+
+    async function download(x) {
+      try {
+        const r = await fetch(x.url, { mode: "cors" }); if (!r.ok) throw new Error("bad");
+        const b = await r.blob(), ext = (b.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
+        const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `${x.name}.${ext}`;
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        return true;
+      } catch (e) { window.open(x.url, "_blank", "noopener"); return false; }
+    }
+
+    $("sysSel").addEventListener("change", renderItems);
+    $("findBox").addEventListener("input", renderItems);
+    $("addBtn").addEventListener("click", addItem);
+    $("itemSel").addEventListener("dblclick", addItem);
+    $("clearBtn").addEventListener("click", () => { chosen = []; renderItems(); refresh(); });
+    ["optPrice", "optCond", "optShip", "optBundle", "optLink", "picsPer"].forEach((id) => $(id).addEventListener("change", refresh));
+    $("chosen").addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.rm) removeItem(b.dataset.rm); else if (b.dataset.up) move(b.dataset.up, -1); else if (b.dataset.down) move(b.dataset.down, 1);
+    });
+    $("pics").addEventListener("click", (e) => { const b = e.target.closest("button[data-pic]"); if (b) download(picks()[Number(b.dataset.pic)]); });
+    $("dlAll").addEventListener("click", async () => {
+      const p = picks(); if (!p.length) { $("status").textContent = "Add an item first."; return; }
+      $("status").textContent = `Downloading ${p.length} pictures...`;
+      for (const x of p) { await download(x); await new Promise((r) => setTimeout(r, 400)); }
+      $("status").textContent = "Pictures downloaded (check your Downloads folder).";
+    });
+    $("copyBtn").addEventListener("click", async () => {
+      const t = $("post").value; if (!t) { $("status").textContent = "Add an item first."; return; }
+      try { await navigator.clipboard.writeText(t); $("status").textContent = "Text copied. Paste it into the post."; }
+      catch (e) { $("post").select(); $("status").textContent = "Select the text and copy it (Ctrl+C)."; }
+    });
+
+    refresh();
+    load();
+  </script>
+</body>
+</html>

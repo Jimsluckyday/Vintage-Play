@@ -4,6 +4,7 @@ Disallow: /admin.html
 Disallow: /receipt.html
 Disallow: /ad.html
 Disallow: /pick.html
+Disallow: /post.html
 Disallow: /thankyou-flyer.html
 Disallow: /api/
 Disallow: /cdn-cgi/
