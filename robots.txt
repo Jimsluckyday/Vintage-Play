@@ -6,5 +6,6 @@ Disallow: /ad.html
 Disallow: /pick.html
 Disallow: /thankyou-flyer.html
 Disallow: /api/
+Disallow: /cdn-cgi/
 
 Sitemap: https://www.vintageplay.ca/sitemap.xml
