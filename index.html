@@ -287,7 +287,22 @@
       if (now < base) {
         return `<span class="price-was">$${base.toFixed(2)}</span> <span class="price price-sale">$${now.toFixed(2)}</span>`;
       }
+      if (dropActive(item)) {
+        return `<span class="price-was">$${Number(item.previous_price).toFixed(2)}</span> <span class="price price-drop">$${now.toFixed(2)}</span>`;
+      }
       return `<span class="price">$${now.toFixed(2)}</span>`;
+    }
+
+    // A price drop is "active" for DROP_DAYS days after the price was lowered. The database sets previous_price / price_dropped_at
+    // by itself when a live item's price goes DOWN, and clears them when it goes up, so a hike never shows anything.
+    function dropActive(item) {
+      const was = Number(item.previous_price), now = Number(item.asking_price);
+      if (!(was > now) || !item.price_dropped_at) return false;
+      return Date.now() - new Date(item.price_dropped_at).getTime() <= DROP_DAYS * 86400000;
+    }
+    function dropBadgeHtml(item, extraStyle = "") {
+      if (!dropActive(item) || bestPromoFor(item)) return "";
+      return `<span class="badge badge-drop" ${extraStyle ? `style="${extraStyle}"` : ""}>&#9660; PRICE DROP</span>`;
     }
 
     function discountBadgeHtml(item, extraStyle = "") {
@@ -388,6 +403,9 @@
     // "New Listings" is another pseudo-category: a compact, photo-free list of the most recently
     // listed items across every category (see renderNewListView). Reachable as ?category=__new__.
     const NEWLIST_SLUG = "__new__";
+    // Price Drops: a shop view (and badge) for items whose price was lowered in the last DROP_DAYS days. Price HIKES are never shown.
+    const DROP_SLUG = "__drops__";
+    const DROP_DAYS = 30;
     // 49.99, not 50: every price ends in .99 (a $50 target is listed as $49.99),
     // and that top tier is exactly what should count as rare.
     const RARE_THRESHOLD = 49.99;
@@ -510,6 +528,7 @@
         { slug: "all", label: "All" },
         { slug: NEWLIST_SLUG, label: "New Listings", newlist: true },
         // Rare Finds sits up front beside All and New Listings (it spans every category).
+        ...(allItems.some(dropActive) ? [{ slug: DROP_SLUG, label: "Price Drops", drops: true }] : []),
         { slug: RARE_SLUG, label: "Rare Finds", rare: true },
         ...ALL_CATEGORIES.map((c) => ({ slug: c.slug, label: c.label })),
       ];
@@ -531,7 +550,7 @@
           : opt.slug === "games"
             ? activeCategory === "games" && activeKind !== "consoles"
             : opt.slug === activeCategory;
-        btn.className = [isActive ? "active" : "", opt.rare ? "rare-finds" : "", opt.newlist ? "new-listings" : ""]
+        btn.className = [isActive ? "active" : "", opt.rare ? "rare-finds" : "", opt.newlist ? "new-listings" : "", opt.drops ? "price-drops" : ""]
           .filter(Boolean)
           .join(" ");
         btn.addEventListener("click", () => {
@@ -847,7 +866,7 @@
       const el = document.getElementById("kindSwitch");
       const hint = document.getElementById("kindHint");
       const makerEl = document.getElementById("makerSwitch");
-      const pseudo = activeCategory === "all" || activeCategory === RARE_SLUG || activeCategory === NEWLIST_SLUG;
+      const pseudo = activeCategory === "all" || activeCategory === RARE_SLUG || activeCategory === NEWLIST_SLUG || activeCategory === DROP_SLUG;
       const extraKinds = !pseudo ? extraKindTypes(activeCategory) : [];
       const show = !pseudo && (categoryHasConsoles(activeCategory) || extraKinds.length > 0);
       if (!show) {
@@ -1110,7 +1129,8 @@
       // Until then, tree-style categories show the collapsed browse tree instead
       // of a flat list or tiles.
       const leafSelected = treeStyle && activeItemType !== null;
-      const isRareView = activeCategory === RARE_SLUG;
+      const isDropView = activeCategory === DROP_SLUG;
+      const isRareView = activeCategory === RARE_SLUG || isDropView; // Price Drops uses the same photo-card layout as Rare Finds
 
       // Top level ("All"): category tiles, unless a search is active — then a global flat search.
       // (The letter bar itself is left off this top-level view on purpose — see below.)
@@ -1232,6 +1252,7 @@
       // drilled into a specific brand or tree leaf, a search/letter overriding a tile
       // view, or Rare Finds (every category at once, filtered to RARE_THRESHOLD+).
       const scopedItems = allItems.filter((item) => {
+        if (isDropView) return dropActive(item);
         if (isRareView) return Number(item.asking_price) >= RARE_THRESHOLD;
         if (activeCategory !== "all" && item.category !== activeCategory) return false;
         if (activeKind && activeCategory !== "all" && !(kindMatches(item) && makerMatches(item))) return false;
@@ -1252,7 +1273,7 @@
       renderLetterBar(scopedItems);
 
       const term = searchTerm.trim().toLowerCase();
-      const items = sortItems(
+      let items = sortItems(
         scopedItems.filter((item) => {
           const matchesSearch = !term || item.title.toLowerCase().includes(term);
           const matchesLetter = !activeLetter || titleKey(item)[0]?.toUpperCase() === activeLetter;
@@ -1260,6 +1281,8 @@
         }),
         isRareView ? "price-desc" : activeSort
       );
+      // Price Drops: the biggest drop (in dollars) first.
+      if (isDropView) items = items.slice().sort((a, b) => (Number(b.previous_price) - Number(b.asking_price)) - (Number(a.previous_price) - Number(a.asking_price)));
 
       emptyNote.hidden = items.length > 0;
 
@@ -1375,6 +1398,7 @@
         <span class="tag-condition">${variants.length} condition options</span>
         ${minListPrice >= RARE_THRESHOLD ? `<span class="badge badge-rare">RARE</span>` : ""}
         ${minPrice < minListPrice ? `<span class="badge badge-sale">SALE</span>` : ""}
+        ${priceSource.some((v) => dropActive(v)) ? `<span class="badge badge-drop">&#9660; PRICE DROP</span>` : ""}
         <span class="list-row-title">${escapeHtml(first.title)}</span>
         <span class="price">Starts at $${minPrice.toFixed(2)}</span>
         <button type="button" class="btn-link" data-group-details="${first.variant_group}">Details</button>
@@ -1398,7 +1422,7 @@
       // category when items from multiple categories are mixed together (the
       // "All" landing view's search results, and Rare Finds, which spans
       // every category the same way).
-      if (activeCategory !== "all" && activeCategory !== RARE_SLUG && brand) return brand;
+      if (activeCategory !== "all" && activeCategory !== RARE_SLUG && activeCategory !== DROP_SLUG && brand) return brand;
       return brand ? `${categoryLabel(item.category)} &middot; ${brand}` : categoryLabel(item.category);
     }
 
@@ -1421,6 +1445,7 @@
           ${item.highlight_note ? `<span class="badge badge-highlight" style="align-self:flex-start;">${escapeHtml(item.highlight_note)}</span>` : ""}
           ${item.promo_at ? `<span class="badge badge-sale" style="align-self:flex-start;">SALE</span>` : ""}
           ${discountBadgeHtml(item, "align-self:flex-start;")}
+          ${dropBadgeHtml(item, "align-self:flex-start;")}
           ${Number(item.asking_price) >= RARE_THRESHOLD ? `<span class="badge badge-rare" style="align-self:flex-start;">RARE</span>` : ""}
           </div>
           <h3>${escapeHtml(item.title)}</h3>
@@ -1446,6 +1471,7 @@
         ${item.highlight_note ? `<span class="badge badge-highlight">${escapeHtml(item.highlight_note)}</span>` : ""}
         ${item.promo_at ? `<span class="badge badge-sale">SALE</span>` : ""}
         ${discountBadgeHtml(item)}
+        ${dropBadgeHtml(item)}
         ${Number(item.asking_price) >= RARE_THRESHOLD ? `<span class="badge badge-rare">RARE</span>` : ""}
         <span class="list-row-title">${escapeHtml(item.title)}</span>
         ${item.quantity > 1 ? `<span class="qty-note">${item.quantity} in stock</span>` : ""}
@@ -1609,6 +1635,7 @@
           (item.condition_grade === "New" ? `<span class="badge badge-new">NEW</span>` : "") +
           (item.promo_at ? `<span class="badge badge-sale">SALE</span>` : "") +
           discountBadgeHtml(item) +
+          dropBadgeHtml(item) +
           (Number(item.asking_price) >= RARE_THRESHOLD ? `<span class="badge badge-rare">RARE</span>` : "");
         html +=
           `<div class="nl-row" role="row">` +
@@ -2463,6 +2490,9 @@
       const pageSize = 1000;
       let offset = 0;
       let allData = [];
+      // previous_price / price_dropped_at power the Price Drop badge. They only exist (and are readable by visitors) once
+      // price_drop_tracking_2026-12-10.sql has been run; until then the shop quietly loads without them.
+      let withDrops = true;
       while (true) {
         const { data, error } = await supabaseClient
           .from("items")
@@ -2470,7 +2500,8 @@
           // admin-only (his cost/margin and private pricing-strategy reasoning)
           // and must never reach a visitor's browser, not just stay unrendered.
           .select(
-            "id, title, category, brand, item_type, variant_group, condition_grade, completeness, release_year, highlight_note, description, condition_notes, asking_price, quantity, status, photo_urls, featured_at, promo_at"
+            "id, title, category, brand, item_type, variant_group, condition_grade, completeness, release_year, highlight_note, description, condition_notes, asking_price, quantity, status, photo_urls, featured_at, promo_at" +
+              (withDrops ? ", previous_price, price_dropped_at" : "")
           )
           .neq("status", "sold")
           // Held back pending repair/condition work -- not ready to list yet.
@@ -2483,6 +2514,12 @@
           .order("id", { ascending: true })
           .range(offset, offset + pageSize - 1);
 
+        if (error && withDrops) {
+          withDrops = false;
+          allData = [];
+          offset = 0;
+          continue;
+        }
         if (error) {
           document.getElementById("grid").innerHTML = `<p class="empty-note">Couldn't load items: ${error.message}</p>`;
           return;

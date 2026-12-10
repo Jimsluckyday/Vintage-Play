@@ -1718,3 +1718,9 @@ header { position: relative; }
 
 .top-links { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: flex-end; }
 .top-links .btn { text-decoration: none; display: inline-flex; align-items: center; }
+
+/* Price drops: a green badge, the old price crossed out, and a Price Drops button beside New Listings. Hikes never show. */
+.badge-drop { background: #1f7a3d; color: #fff; }
+.price.price-drop, .list-row .price.price-drop, .lb-variant-row .price.price-drop { color: #1f7a3d; font-weight: 800; }
+.filters > button.price-drops { background: #1f7a3d; border-color: #1f7a3d; color: #fff; }
+.filters > button.price-drops.active { background: #1f7a3d; border-color: var(--ink); color: #fff; }
