@@ -34,6 +34,7 @@
         <h1 style="font-size:1.2rem;margin:0;">Admin</h1>
       </div>
       <div class="top-links">
+        <button type="button" class="btn secondary" id="thanksQuickBtn">Thank-you coupons</button>
         <a class="btn secondary" href="/ad" target="_blank" rel="noopener">Ad maker</a>
         <a class="btn secondary" href="/post" target="_blank" rel="noopener">Post maker</a>
         <a class="btn secondary" href="/pick" target="_blank" rel="noopener">Daily pick</a>
@@ -1411,6 +1412,17 @@
     }
     document.getElementById("thanksBulkBtn").addEventListener("click", () => bulkThanksDate(false));
     document.getElementById("thanksBulkClearBtn").addEventListener("click", () => bulkThanksDate(true));
+
+    // Quick access from the top bar: jump straight to the thank-you coupon maker (the "Create coupons & open flyer sheet" button is right there).
+    document.getElementById("thanksQuickBtn").addEventListener("click", () => {
+      showTab("promos", { top: true });
+      const box = document.getElementById("thanksSection");
+      if (box) {
+        box.scrollIntoView({ behavior: "smooth", block: "start" });
+        const qty = document.getElementById("thanksQty");
+        if (qty) qty.focus({ preventScroll: true });
+      }
+    });
 
     document.getElementById("thanksReprintBtn").addEventListener("click", () => {
       const open = thanksCoupons.filter((p) => thanksStatus(p).cls === "open");
