@@ -1334,6 +1334,7 @@
                 <div class="btn-row" style="margin-top:0.5rem;align-items:center;">
                   <label style="margin:0;font-size:0.85rem;">Good until <input type="date" data-thanks-until="${p.id}" value="${p.ends_at ? localYmd(p.ends_at) : ""}" style="width:10.5rem;display:inline-block;" /></label>
                   <button type="button" class="btn secondary" data-thanks-toggle="${p.id}" style="margin-top:0;">${p.active ? "Turn off" : "Turn on"}</button>
+                  ${st.cls === "open" && !st.given ? `<button type="button" class="btn" data-thanks-given="${p.id}" style="margin-top:0;">Mark handed out</button>` : ""}
                   <button type="button" class="btn secondary" data-thanks-print="${p.id}" style="margin-top:0;">Print flyer</button>
                   <button type="button" class="btn secondary" data-thanks-link="${p.id}" style="margin-top:0;">Copy link</button>
                   <button type="button" class="btn danger" data-thanks-delete="${p.id}" style="margin-top:0;">Delete</button>
@@ -1350,6 +1351,22 @@
           const { error } = await supabaseClient.from("promotions").update({ note: input.value.trim() || null }).eq("id", p.id);
           if (error) return alert(`Couldn't save the note: ${error.message}`);
           p.note = input.value.trim() || null;
+          renderThanks(); // so the status line (stack / handed out) updates right away
+        })
+      );
+      listEl.querySelectorAll("[data-thanks-given]").forEach((btn) =>
+        btn.addEventListener("click", async () => {
+          const p = find(btn.dataset.thanksGiven);
+          const box = listEl.querySelector(`[data-thanks-note="${p.id}"]`);
+          let who = box ? box.value.trim() : "";
+          if (!who) {
+            who = (prompt("Who is this coupon going to? (a name or an eBay order number; this is what marks it as handed out)", "") || "").trim();
+            if (!who) return;
+          }
+          const { error } = await supabaseClient.from("promotions").update({ note: who }).eq("id", p.id);
+          if (error) return alert(`Couldn't save: ${error.message}`);
+          p.note = who;
+          renderThanks();
         })
       );
       listEl.querySelectorAll("[data-thanks-until]").forEach((input) =>
