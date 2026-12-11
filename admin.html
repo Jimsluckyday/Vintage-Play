@@ -1278,9 +1278,11 @@
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     }
 
+    // untilDate is one date for every flyer, or an array with one date (or null) per code, so a sheet of old and new coupons prints each code's own "good until".
     function thanksFlyerUrl(codes, percent, untilDate) {
       const params = new URLSearchParams({ codes: codes.join(","), pct: String(percent) });
-      if (untilDate) params.set("until", localYmd(untilDate));
+      if (Array.isArray(untilDate)) params.set("untils", untilDate.map((d) => (d ? localYmd(d) : "")).join(","));
+      else if (untilDate) params.set("until", localYmd(untilDate));
       return `thankyou-flyer.html?${params.toString()}`;
     }
 
@@ -1370,7 +1372,10 @@
       listEl.querySelectorAll("[data-thanks-print]").forEach((btn) =>
         btn.addEventListener("click", () => {
           const p = find(btn.dataset.thanksPrint);
-          window.open(thanksFlyerUrl([p.code], Number(p.percent), p.ends_at), "_blank");
+          // Use the date showing in the box right now (it may have been changed a moment ago and still be saving), not the older saved one.
+          const box = listEl.querySelector(`[data-thanks-until="${p.id}"]`);
+          const shownDate = box && box.value ? new Date(`${box.value}T23:59:59`) : (box ? null : p.ends_at);
+          window.open(thanksFlyerUrl([p.code], Number(p.percent), shownDate), "_blank");
         })
       );
       listEl.querySelectorAll("[data-thanks-link]").forEach((btn) =>
@@ -1427,7 +1432,7 @@
     document.getElementById("thanksReprintBtn").addEventListener("click", () => {
       const open = thanksCoupons.filter((p) => thanksStatus(p).cls === "open");
       if (!open.length) return alert("There are no unused coupons to print.");
-      window.open(thanksFlyerUrl(open.map((p) => p.code), Number(open[0].percent), open[0].ends_at), "_blank");
+      window.open(thanksFlyerUrl(open.map((p) => p.code), Number(open[0].percent), open.map((p) => p.ends_at)), "_blank");
     });
 
     document.getElementById("thanksMakeBtn").addEventListener("click", async () => {

@@ -65,9 +65,9 @@
   const codes = isSample ? ["THX-SAMPLE"] : params.get("codes").split(",").map((c) => c.trim().toUpperCase()).filter(Boolean);
   const pct = Math.round(Number(params.get("pct")) || 10);
   const until = params.get("until");
-  const untilText = until
-    ? new Date(`${until}T12:00:00`).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" })
-    : "";
+  // "untils" = one date per code (same order as codes); a blank entry means that code never expires. Falls back to the single "until".
+  const untils = params.get("untils") ? params.get("untils").split(",") : null;
+  const fmtDate = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" }) : "");
 
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
@@ -86,7 +86,7 @@
     }
   }
 
-  function card(code) {
+  function card(code, untilText) {
     const link = `${SITE}/?code=${encodeURIComponent(code)}`;
     return `
       <div class="card">
@@ -106,8 +106,9 @@
   }
 
   const sheets = [];
-  for (let i = 0; i < codes.length; i += 6) sheets.push(codes.slice(i, i + 6));
-  document.getElementById("sheets").innerHTML = sheets.map((group) => `<div class="sheet">${group.map(card).join("")}</div>`).join("");
+  const untilTexts = codes.map((c, i) => fmtDate(untils ? untils[i] : until));
+  for (let i = 0; i < codes.length; i += 6) sheets.push(codes.map((c, j) => ({ c, t: untilTexts[j] })).slice(i, i + 6));
+  document.getElementById("sheets").innerHTML = sheets.map((group) => `<div class="sheet">${group.map((x) => card(x.c, x.t)).join("")}</div>`).join("");
   if (isSample) {
     document.getElementById("help").innerHTML = "<strong>SAMPLE</strong> &mdash; this code is not real. Make real flyers from the Thank-You Coupons section of the admin page. " + document.getElementById("help").innerHTML;
     document.title = "Thank-you flyer (sample)";
