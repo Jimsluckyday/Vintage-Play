@@ -1637,6 +1637,8 @@ header { position: relative; }
 
 .nl-price { font-family: 'Alfa Slab One', serif; white-space: nowrap; }
 
+.nl-act { display: flex; gap: 0.4rem; justify-content: flex-end; }
+
 .nl-act .btn {
   margin-top: 0;
   padding: 0.2rem 0.6rem;

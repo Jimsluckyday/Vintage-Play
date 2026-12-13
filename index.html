@@ -179,7 +179,7 @@
     </div>
     <div id="newListSection" class="newlist" hidden>
       <h2 class="newlist-title">New Listings</h2>
-      <p class="newlist-intro">The most recent listings, newest first, as a quick list with no photos. Tap a title to see pictures and details.</p>
+      <p class="newlist-intro">The most recent listings, newest first, as a quick list with no photos. Tap Details to see pictures and more about an item.</p>
       <div class="newlist-controls">
         <label>Show
           <select id="nlCount">
@@ -1644,7 +1644,7 @@
           `<div class="nl-cell nl-titlecell" role="cell"><button type="button" class="nl-title" data-details="${item.id}">${escapeHtml(item.title)}</button>${badges}${item.quantity > 1 ? ` <span class="qty-note">${item.quantity} in stock</span>` : ""}</div>` +
           `<div class="nl-cell nl-cond" role="cell">${escapeHtml(cond)}</div>` +
           `<div class="nl-cell nl-price" role="cell">${priceHtml(item)}${item.status !== "available" ? ` <span class="status ${item.status}">${item.status.toUpperCase()}</span>` : ""}</div>` +
-          `<div class="nl-cell nl-act" role="cell"><button type="button" class="btn secondary" data-add-cart="${item.id}">Add to Cart</button></div>` +
+          `<div class="nl-cell nl-act" role="cell"><button type="button" class="btn secondary" data-details="${item.id}">Details</button><button type="button" class="btn secondary" data-add-cart="${item.id}">Add to Cart</button></div>` +
           `</div>`;
       });
       tableEl.innerHTML = rows.length ? html : "";
