@@ -1726,3 +1726,17 @@ header { position: relative; }
 .price.price-drop, .list-row .price.price-drop, .lb-variant-row .price.price-drop { color: #1f7a3d; font-weight: 800; }
 .filters > button.price-drops { background: #1f7a3d; border-color: #1f7a3d; color: #fff; }
 .filters > button.price-drops.active { background: #1f7a3d; border-color: var(--ink); color: #fff; }
+
+/* Admin: each kind of hold has its own colour, on the view button, the badge and the row edge. */
+.view-btn.view-photo { border-bottom: 5px solid #1d6fb8; }
+.view-btn.view-check { border-bottom: 5px solid #2e7d32; }
+.view-btn.view-repair { border-bottom: 5px solid #b00020; }
+.view-btn.view-other { border-bottom: 5px solid #8a5a00; }
+.badge-photo { background: #1d6fb8; color: #fff; }
+.badge-check { background: #2e7d32; color: #fff; }
+.badge-repair { background: #b00020; color: #fff; }
+.badge-other { background: #8a5a00; color: #fff; }
+.item-row.hold-photo { border-left: 8px solid #1d6fb8; }
+.item-row.hold-check { border-left: 8px solid #2e7d32; }
+.item-row.hold-repair { border-left: 8px solid #b00020; }
+.item-row.hold-other { border-left: 8px solid #8a5a00; }

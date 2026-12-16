@@ -402,17 +402,15 @@
           <input type="checkbox" id="inventoryPhotoFilter" style="width:auto;" /> Only items with a photo
         </label>
         <button type="button" class="btn secondary" id="inventoryPromoFilterBtn">Show Sale/Featured Only</button>
-        <button type="button" class="btn secondary" id="inventoryHoldFilterBtn">Show On Hold Only</button>
-        <button type="button" class="btn secondary" id="inventoryMissingPhotoBtn">Show Missing Photos</button>
-        <select id="inventoryPendingFilter" style="max-width:300px;" title="Bulk media (CDs, DVDs, VHS) uploaded on hold until the exact edition and price are checked from a photo">
-          <option value="all">Pending price check: all items</option>
-          <option value="photo">Pending check - photographed (ready for me to check)</option>
-          <option value="nophoto">Pending check - no photo yet</option>
-          <option value="any">Pending check - all</option>
-        </select>
-        <select id="inventoryRepairFilter" style="max-width:300px;" title="Discs with a condition issue, kept off the store until they are repaired (or donated). Pick a system to see just its damaged discs.">
-          <option value="all">Needs repair: not filtering</option>
-        </select>
+      </div>
+      <div class="btn-row" id="inventoryViewBar" style="margin-top:0.5rem;align-items:center;">
+        <span class="meta" style="font-weight:700;">Show:</span>
+        <button type="button" class="btn secondary view-btn active" data-view="all">Everything</button>
+        <button type="button" class="btn secondary view-btn view-photo" data-view="photo">Needs a photo</button>
+        <button type="button" class="btn secondary view-btn view-check" data-view="check">Photo added, waiting for check</button>
+        <button type="button" class="btn secondary view-btn view-repair" data-view="repair">Needs repair</button>
+        <button type="button" class="btn secondary view-btn view-other" data-view="other">Other holds</button>
+        <select id="inventoryRepairFilter" style="max-width:260px;" hidden title="Pick a system to see just its damaged discs"></select>
       </div>
       <div class="btn-row" id="inventoryLetterBar" style="margin-top:0.5rem;"></div>
       <p class="hint" id="inventoryFilterNote"></p>
@@ -896,23 +894,17 @@
       document.getElementById("inventoryPromoFilterBtn").classList.toggle("active", promoFilterOnly);
       resetInventoryPaging();
     });
-    document.getElementById("inventoryHoldFilterBtn").addEventListener("click", () => {
-      holdFilterOnly = !holdFilterOnly;
-      document.getElementById("inventoryHoldFilterBtn").textContent = holdFilterOnly
-        ? "Show All Items"
-        : "Show On Hold Only";
-      document.getElementById("inventoryHoldFilterBtn").classList.toggle("active", holdFilterOnly);
-      resetInventoryPaging();
-    });
+    document.querySelectorAll("#inventoryViewBar [data-view]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        inventoryView = btn.dataset.view;
+        document.querySelectorAll("#inventoryViewBar [data-view]").forEach((b) => b.classList.toggle("active", b === btn));
+        resetInventoryPaging();
+      })
+    );
     document.getElementById("exportInventoryBtn").addEventListener("click", exportInventory);
     document.getElementById("exportInventoryXlsxBtn").addEventListener("click", exportInventoryWorkbook);
-    document.getElementById("inventoryMissingPhotoBtn").addEventListener("click", () => {
-      missingPhotoOnly = !missingPhotoOnly;
-      resetInventoryPaging();
-    });
     document.getElementById("inventoryToteFilter").addEventListener("change", resetInventoryPaging);
     document.getElementById("inventoryRepairFilter").addEventListener("change", resetInventoryPaging);
-    document.getElementById("inventoryPendingFilter").addEventListener("change", resetInventoryPaging);
     document.getElementById("inventoryLoadMoreBtn").addEventListener("click", () => {
       inventoryPagesShown++;
       renderItemList();
@@ -2132,10 +2124,9 @@
     const INVENTORY_PAGE_SIZE = 100;
     let inventoryPagesShown = 1;
     let promoFilterOnly = false;
-    let holdFilterOnly = false;
     // Items with no photo yet. Items on hold (waiting on repairs) are left out on purpose --
     // they get photographed once they're fixed, or removed if they can't be.
-    let missingPhotoOnly = false;
+    let inventoryView = "all"; // all | photo | check | repair | other
     // The tote column only exists after Inventory/tote_labels.sql has been run; until then the
     // tote field and filter stay hidden so saving an item can't fail.
     let toteColumnExists = false;
@@ -2177,14 +2168,33 @@
         };
       }
       if (isPendingCheck(item) && notes.includes("UNPRICED PLACEHOLDER")) return { badge: "NOT PRICED YET", text: "Held: not priced yet. The $1.99 is a placeholder; it needs a photo and a sold check before release." };
-      if (isPendingCheck(item)) return { badge: "PENDING PRICE CHECK", text: "Held: price and edition are waiting to be validated from the photos." };
+      if (isPendingCheck(item)) {
+        return hasPhoto(item)
+          ? { badge: "PHOTO ADDED - WAITING FOR CHECK", text: "Held: the photo is in. The edition and price still need to be checked before it goes on sale." }
+          : { badge: "NEEDS A PHOTO", text: "Held: take a photo so the edition and price can be checked." };
+      }
       if (/missing disc|needs? (a )?(replacement )?manual|photocopy manual|missing (manual|case|booklet)/i.test(both)) return { badge: "INCOMPLETE - ON HOLD", text: `Held: incomplete. ${cond}`.trim() };
       if (/untested|until tested|retest/i.test(both)) return { badge: "UNTESTED - ON HOLD", text: "Held: untested. Test it (with its controller and cables) before releasing the hold." };
       return { badge: "ON HOLD", text: cond ? `Held: ${cond}` : "Held: needs repair or testing (use Release Hold when it is ready)." };
     }
 
+    // Which pile an item belongs to. Each held item is in exactly one of repair / photo / check / other.
+    function holdGroup(item) {
+      if (!item.on_hold_at) return null;
+      if (isRepair(item)) return "repair";
+      if (isPendingCheck(item)) return hasPhoto(item) ? "check" : "photo";
+      return "other";
+    }
+
+    // "Needs a photo" covers live listings and ones waiting on a price check. Damaged discs and other holds are left out.
     function needsPhoto(item) {
-      return item.status !== "sold" && !item.on_hold_at && !hasPhoto(item);
+      return item.status !== "sold" && !hasPhoto(item) && !isRepair(item) && (!item.on_hold_at || isPendingCheck(item));
+    }
+
+    function inView(item, view) {
+      if (view === "all") return true;
+      if (view === "photo") return needsPhoto(item);
+      return holdGroup(item) === view;
     }
 
     // One row per listing for the spreadsheet export: everything in the database in plain columns, plus Status
@@ -2641,26 +2651,18 @@
       refreshToteControls();
       const toteFilter = toteColumnExists ? document.getElementById("inventoryToteFilter").value || "all" : "all";
 
-      // Button label: how many items in the current category/subcategory still need a photo.
-      const scopeForPhotos = items.filter(
+      // Button labels: how many are in each view for the current category/system.
+      const scope = items.filter(
         (i) =>
           (categoryFilter === "all" || i.category === categoryFilter) &&
           (brandFilter === "all" || i.brand === brandFilter) &&
           itemMatchesType(i, typeFilter)
       );
-      const missingCount = scopeForPhotos.filter(needsPhoto).length;
-      const missingBtn = document.getElementById("inventoryMissingPhotoBtn");
-      missingBtn.textContent = missingPhotoOnly ? `Showing ${missingCount} Missing Photos (click to show all)` : `Show Missing Photos (${missingCount})`;
-      missingBtn.classList.toggle("active", missingPhotoOnly);
-
-      const pendingAll = items.filter(isPendingCheck);
-      const pendingPhoto = pendingAll.filter(hasPhoto).length;
-      const pendingSel = document.getElementById("inventoryPendingFilter");
-      pendingSel.options[0].textContent = "Pending price check: all items";
-      pendingSel.options[1].textContent = `Pending check - photographed, ready for me to check (${pendingPhoto})`;
-      pendingSel.options[2].textContent = `Pending check - no photo yet (${pendingAll.length - pendingPhoto})`;
-      pendingSel.options[3].textContent = `Pending check - all (${pendingAll.length})`;
-      const pendingFilter = pendingSel.value;
+      const viewLabels = { all: "Everything", photo: "Needs a photo", check: "Photo added, waiting for check", repair: "Needs repair", other: "Other holds" };
+      document.querySelectorAll("#inventoryViewBar [data-view]").forEach((b) => {
+        const v = b.dataset.view;
+        b.textContent = v === "all" ? viewLabels[v] : `${viewLabels[v]} (${scope.filter((i) => inView(i, v)).length})`;
+      });
       // "Needs repair" dropdown: all damaged discs, or just one system's. Rebuilt only when the counts change so the choice sticks.
       const repairSel = document.getElementById("inventoryRepairFilter");
       const repairItems = items.filter(isRepair);
@@ -2670,12 +2672,13 @@
       if (repairSel.dataset.sig !== repairSig) {
         const keep = repairSel.value;
         const brandName = (slug) => { const b = ALL_BRANDS.find((x) => x.slug === slug); return b ? b.label : slug || "No system"; };
-        repairSel.innerHTML = `<option value="all">Needs repair: not filtering</option><option value="any">Needs repair - all systems (${repairItems.length})</option>` +
+        repairSel.innerHTML = `<option value="any">All systems (${repairItems.length})</option>` +
           [...repairByBrand.entries()].sort((a, b) => brandName(a[0]).localeCompare(brandName(b[0])))
-            .map(([slug, n]) => `<option value="${escapeHtml(slug)}">Needs repair - ${escapeHtml(brandName(slug))} (${n})</option>`).join("");
+            .map(([slug, n]) => `<option value="${escapeHtml(slug)}">${escapeHtml(brandName(slug))} (${n})</option>`).join("");
         repairSel.dataset.sig = repairSig;
-        repairSel.value = [...repairSel.options].some((o) => o.value === keep) ? keep : "all";
+        repairSel.value = [...repairSel.options].some((o) => o.value === keep) ? keep : "any";
       }
+      repairSel.hidden = inventoryView !== "repair";
       const repairFilter = repairSel.value;
 
       const preLetter = items.filter((item) => {
@@ -2684,17 +2687,11 @@
         const matchesBrand = brandFilter === "all" || item.brand === brandFilter;
         const matchesType = itemMatchesType(item, typeFilter);
         const matchesPhoto = !photoOnly || (item.photo_urls && item.photo_urls.length > 0);
-        const matchesMissing = !missingPhotoOnly || needsPhoto(item);
         const matchesTote = toteFilter === "all" || (toteFilter === "__none__" ? !(item.tote || "").trim() : toteNames(item.tote).includes(toteFilter));
         const matchesPromo = !promoFilterOnly || item.featured_at || item.promo_at;
-        const matchesHold = !holdFilterOnly || (item.on_hold_at && !isRepair(item));
-        const matchesRepair = repairFilter === "all" || (isRepair(item) && (repairFilter === "any" || (item.brand || "") === repairFilter));
-        const matchesPending =
-          pendingFilter === "all" ||
-          (pendingFilter === "any" && isPendingCheck(item)) ||
-          (pendingFilter === "photo" && isPendingCheck(item) && hasPhoto(item)) ||
-          (pendingFilter === "nophoto" && isPendingCheck(item) && !hasPhoto(item));
-        return matchesRepair && matchesPending && matchesSearch && matchesCategory && matchesBrand && matchesType && matchesPhoto && matchesMissing && matchesTote && matchesPromo && matchesHold;
+        const matchesView = inView(item, inventoryView);
+        const matchesRepair = inventoryView !== "repair" || repairFilter === "any" || (item.brand || "") === repairFilter;
+        return matchesView && matchesRepair && matchesSearch && matchesCategory && matchesBrand && matchesType && matchesPhoto && matchesTote && matchesPromo;
       });
 
       renderInventoryLetterBar(preLetter);
@@ -2728,12 +2725,12 @@
 
       shown.forEach((item) => {
         const row = document.createElement("div");
-        row.className = "item-row";
+        row.className = `item-row${item.on_hold_at ? ` hold-${holdGroup(item)}` : ""}`;
         const photo = item.photo_urls && item.photo_urls[0];
         const badges = [
           item.featured_at ? `<span class="badge badge-new">NEW</span>` : "",
           item.promo_at ? `<span class="badge badge-sale">SALE</span>` : "",
-          item.on_hold_at ? `<span class="badge ${isRepair(item) ? "badge-repair" : "badge-hold"}">${holdReason(item).badge}</span>` : "",
+          item.on_hold_at ? `<span class="badge badge-${holdGroup(item)}">${holdReason(item).badge}</span>` : "",
         ].join(" ");
         const conditionTag = [item.condition_grade, item.completeness].filter(Boolean).join(", ");
         const costLabel =
@@ -2757,7 +2754,7 @@
               <button class="btn secondary" data-action="toggle-price-checked" data-id="${item.id}">${item.price_checked_at ? "Clear Price-Checked" : "Mark Price Checked Today"}</button>
               ${isRepair(item)
                 ? `<button class="btn" data-action="repaired" data-id="${item.id}">Repaired - back for sale</button>`
-                : `<button class="btn secondary" data-action="toggle-hold" data-id="${item.id}">${item.on_hold_at ? "Release Hold" : "Hold"}</button>${item.on_hold_at ? "" : `<button class="btn secondary" data-action="mark-repair" data-id="${item.id}">Needs Repair</button>`}`}
+                : `<button class="btn secondary" data-action="toggle-hold" data-id="${item.id}">${!item.on_hold_at ? "Hold" : isPendingCheck(item) ? "Release without check" : "Release Hold"}</button><button class="btn secondary" data-action="mark-repair" data-id="${item.id}">Needs Repair</button>`}
             </div>
             <div class="btn-row">
               <span class="meta" style="align-self:center;">Post to:</span>
@@ -2796,7 +2793,11 @@
         btn.addEventListener("click", () => toggleFlag(btn.dataset.id, "price_checked_at"))
       );
       listEl.querySelectorAll('[data-action="toggle-hold"]').forEach((btn) =>
-        btn.addEventListener("click", () => toggleFlag(btn.dataset.id, "on_hold_at"))
+        btn.addEventListener("click", () => {
+          const item = items.find((i) => i.id === btn.dataset.id);
+          if (item && isPendingCheck(item) && !confirm(`Put "${item.title}" on sale before its edition and price are checked?`)) return;
+          toggleFlag(btn.dataset.id, "on_hold_at");
+        })
       );
       listEl.querySelectorAll('[data-action="mark-repair"]').forEach((btn) =>
         btn.addEventListener("click", () => markNeedsRepair(btn.dataset.id))
