@@ -48,7 +48,7 @@ const ETRANSFER_EMAIL = "Jamesherder@yahoo.ca";
 const CRYPTO_OPTIONS = [
   { label: "BTC", address: "bc1qjxt4ew7f3cvh0gvaux0h0ajfeyj9zzh8w38rznjw4jz377rl3pqsrucea4" },
 ];
-const SHIPPING_NOTE = "Local pickup preferred. Shipping available via Canada Post — cost quoted separately after the item is weighed and packed.";
+const SHIPPING_NOTE = "Local pickup in Brampton is free. Shipping within Canada by Canada Post is a flat rate by parcel size, shown in your cart.";
 
 // Supabase project connection details.
 // The anon key is safe to expose in client-side code — Row Level Security
