@@ -295,7 +295,7 @@
       <input type="number" step="0.01" id="asking_price" />
 
       <label for="quantity">Quantity</label>
-      <input type="number" step="1" min="1" id="quantity" value="1" />
+      <input type="number" step="1" min="0" id="quantity" value="1" />
 
       <label for="status">Status</label>
       <select id="status">
@@ -3037,7 +3037,7 @@
       document.getElementById("description").value = item.description || "";
       document.getElementById("cost_basis").value = item.cost_basis || "";
       document.getElementById("asking_price").value = item.asking_price || "";
-      document.getElementById("quantity").value = item.quantity || 1;
+      document.getElementById("quantity").value = item.quantity ?? 1;
       document.getElementById("status").value = item.status || "available";
       document.getElementById("photos").value = "";
       renderPhotoManager();
@@ -3377,7 +3377,7 @@
         description: document.getElementById("description").value.trim(),
         cost_basis: parseFloat(document.getElementById("cost_basis").value) || null,
         asking_price: parseFloat(document.getElementById("asking_price").value) || null,
-        quantity: parseInt(document.getElementById("quantity").value, 10) || 1,
+        quantity: Math.max(0, parseInt(document.getElementById("quantity").value || "1", 10) || 0),
         status: document.getElementById("status").value,
         updated_at: new Date().toISOString(),
       };
@@ -3387,6 +3387,18 @@
         errorEl.hidden = false;
         return;
       }
+
+      // A sold item must never come back by accident: sold always means quantity 0, and undoing it has to be on purpose.
+      const prior = editingId ? items.find((i) => i.id === editingId) : null;
+      if (prior && payload.status === "sold" && prior.status !== "sold" && payload.quantity > 0) {
+        if (!confirm(`Marking "${payload.title}" sold here does NOT record the sale.\n\nTo count it in your sales, click Cancel and use the Sell (Offline) button.\n\nOK = mark it sold without recording a sale.`)) return;
+      }
+      if (prior && prior.status === "sold" && payload.status !== "sold") {
+        if (!confirm(`"${payload.title}" is marked SOLD.\n\nOK = put it back on the site for sale.`)) return;
+        if (payload.quantity === 0) payload.quantity = 1;
+      }
+      if (payload.status === "sold") payload.quantity = 0;
+      else if (payload.quantity === 0) payload.status = "sold";
 
       if (!editingId) {
         const existing = items.find((i) => i.title.toLowerCase() === payload.title.toLowerCase());
