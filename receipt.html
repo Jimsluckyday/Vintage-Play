@@ -122,6 +122,7 @@
       <label class="check"><input type="checkbox" id="fCoupon" checked /> Include a thank-you coupon</label>
     </div>
     <div class="grid" id="couponFields" style="margin-top:0.6rem;">
+      <label>Unused coupons<select id="fCodePick"><option value="">Loading your codes...</option></select></label>
       <label>Coupon code<input id="fCode" placeholder="THX-XXXXX" /></label>
       <label>Percent off<input id="fPct" type="number" min="1" max="90" value="10" /></label>
       <label>Good until (optional)<input id="fUntil" type="date" /></label>
@@ -447,22 +448,46 @@
       st.style.color = (res.data && res.data.length) ? "#2f7d78" : "#6b5a48";
       st.textContent = (res.data && res.data.length) ? `${code} is marked as handed out (${note}).` : `${code} already has a note in admin (nothing changed) or isn't a saved coupon.`;
     }
-    return !!(res.data && res.data.length);
+    const marked = !!(res.data && res.data.length);
+    if (marked) loadUnusedCodes().catch(() => {});
+    return marked;
   }
 
-  async function useNextCode() {
-    const st = $("emailStatus");
-    st.style.color = "#6b5a48"; st.textContent = "Looking for an unused code...";
+  // Unused thank-you coupons: active, not yet handed out (no note), not used on an order, not expired.
+  let unusedCodes = [];
+  async function loadUnusedCodes() {
+    const sel = $("fCodePick");
     const list = await supabaseClient.from("promotions").select("code,percent,ends_at").eq("kind", "thank_you").eq("active", true).is("note", null).order("created_at", { ascending: true }).limit(200);
-    if (list.error || !list.data) { st.style.color = "#c2452f"; st.textContent = "Couldn't read the coupons. Log in on the admin page in this same browser first."; return; }
+    if (list.error || !list.data) { unusedCodes = []; if (sel) sel.innerHTML = '<option value="">(log in on the admin page in this browser to see your codes)</option>'; return null; }
     const used = await supabaseClient.from("orders").select("promo_code").not("promo_code", "is", null);
     const usedSet = new Set(((used.data) || []).map((o) => String(o.promo_code).toLowerCase()));
-    const pick = list.data.find((p) => !usedSet.has(p.code.toLowerCase()) && (!p.ends_at || new Date(p.ends_at) > new Date()));
-    if (!pick) { st.style.color = "#c2452f"; st.textContent = "No unused, not-handed-out codes left. Make more in the Thank-You Coupons section of admin (or extend the dates)."; return; }
+    unusedCodes = list.data.filter((p) => !usedSet.has(p.code.toLowerCase()) && (!p.ends_at || new Date(p.ends_at) > new Date()));
+    if (sel) {
+      sel.innerHTML = "";
+      const first = document.createElement("option"); first.value = "";
+      first.textContent = unusedCodes.length ? `Pick an unused code (${unusedCodes.length} left)` : "No unused codes left"; sel.appendChild(first);
+      unusedCodes.forEach((p) => {
+        const o = document.createElement("option"); o.value = p.code;
+        o.textContent = `${p.code}  -  ${Math.round(Number(p.percent)) || 10}% off` + (p.ends_at ? `, good until ${ymd(new Date(p.ends_at))}` : "");
+        sel.appendChild(o);
+      });
+    }
+    return unusedCodes;
+  }
+  function applyCode(pick) {
     $("fCode").value = pick.code; $("fPct").value = Math.round(Number(pick.percent)) || 10;
     $("fUntil").value = pick.ends_at ? ymd(new Date(pick.ends_at)) : "";
     $("fCoupon").checked = true;
     render();
+  }
+  async function useNextCode() {
+    const st = $("emailStatus");
+    st.style.color = "#6b5a48"; st.textContent = "Looking for an unused code...";
+    const codes = await loadUnusedCodes();
+    if (codes === null) { st.style.color = "#c2452f"; st.textContent = "Couldn't read the coupons. Log in on the admin page in this same browser first."; return; }
+    const pick = codes[0];
+    if (!pick) { st.style.color = "#c2452f"; st.textContent = "No unused, not-handed-out codes left. Make more in the Thank-You Coupons section of admin (or extend the dates)."; return; }
+    applyCode(pick); $("fCodePick").value = pick.code;
     st.style.color = "#2f7d78"; st.textContent = `Using ${pick.code}. It gets marked as handed out when you email the receipt, or click "Mark code as handed out".`;
   }
 
@@ -613,6 +638,11 @@
     $("addLine").addEventListener("click", () => { addLine(); render(); });
     $("emailBtn").addEventListener("click", sendEmail);
     $("nextCodeBtn").addEventListener("click", useNextCode);
+    $("fCodePick").addEventListener("change", () => {
+      const p = unusedCodes.find((x) => x.code === $("fCodePick").value);
+      if (p) { applyCode(p); const st = $("emailStatus"); st.style.color = "#2f7d78"; st.textContent = `Using ${p.code}. It gets marked as handed out when you email the receipt, or click "Mark code as handed out".`; }
+    });
+    loadUnusedCodes().catch(() => { $("fCodePick").innerHTML = '<option value="">(could not load your codes)</option>'; });
     $("markGivenBtn").addEventListener("click", () => markHandedOut(false));
     $("pdfBtn").addEventListener("click", () => savePdf("emailStatus"));
     try { emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY }); } catch (e) { /* email stays unavailable */ }
