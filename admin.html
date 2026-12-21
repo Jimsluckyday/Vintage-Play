@@ -1711,6 +1711,7 @@
         }
         const remaining = Number(x.item.quantity) - x.qty;
         const updates = remaining > 0 ? { quantity: remaining } : { quantity: 0, status: "sold" };
+      if (/\[\[MEETUP-HOLD/.test(item.internal_notes || "")) { updates.on_hold_at = null; updates.internal_notes = stripMeetupHold(item.internal_notes); }
         const { error: itemError } = await supabaseClient.from("items").update(updates).eq("id", x.item.id);
         if (itemError) {
           alert(`Sale recorded, but couldn't update stock for "${x.item.title}": ${itemError.message}. Fix that listing by hand.`);
@@ -2171,6 +2172,9 @@
       const notes = item.internal_notes || "";
       const cond = item.condition_notes || "";
       const both = `${notes} ${cond}`;
+      if (/\[\[MEETUP-HOLD/.test(notes)) {
+        return { badge: "SOLD - WAITING FOR MEET-UP", text: "Held for a meet-up: sold in principle, not paid yet. Use Sell when the cash is in your hands, or Release Hold to put it back on sale." };
+      }
       if (isRepair(item)) {
         return {
           badge: "NEEDS REPAIR",
@@ -2877,12 +2881,20 @@
       await loadItems();
     }
 
+    // The receipt page's "Put on hold for the meet-up" writes [[MEETUP-HOLD ...]] into the private notes; this removes it.
+    function stripMeetupHold(notes) {
+      return (notes || "").replace(/\s*\[\[MEETUP-HOLD[^\]]*\]\]/g, "").trim() || null;
+    }
+
     async function toggleFlag(id, column) {
       const item = items.find((i) => i.id === id);
       if (!item) return;
       const newValue = item[column] ? null : new Date().toISOString();
       const update = { [column]: newValue };
       // Releasing a pending-check hold by hand also clears the tag, so a later repair hold isn't mistaken for one.
+      if (column === "on_hold_at" && newValue === null && /\[\[MEETUP-HOLD/.test(item.internal_notes || "")) {
+        update.internal_notes = stripMeetupHold(item.internal_notes);
+      }
       if (column === "on_hold_at" && newValue === null && (item.internal_notes || "").includes("PENDING-CHECK")) {
         update.internal_notes = item.internal_notes.replace("PENDING-CHECK", "").trim() || null;
       }

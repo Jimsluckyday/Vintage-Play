@@ -35,6 +35,10 @@
     .sug button:hover, .sug button:focus { background: #eaf4f3; }
     .sug .tag { font-weight: 800; color: var(--ink-soft); white-space: nowrap; }
     .sug .none { padding: 0.5rem 0.6rem; font-size: 0.85rem; color: var(--ink-soft); }
+    .line-act { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; font-size: 0.82rem; padding: 0.1rem 0 0.55rem; }
+    .line-act .btn { padding: 0.3rem 0.75rem; font-size: 0.82rem; }
+    .line-act .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .line-act .act-info { font-weight: 800; color: var(--ink-soft); margin-right: 0.3rem; }
     .line-head { font-size: 0.75rem; font-weight: 800; color: var(--ink-soft); margin-bottom: 0.15rem; }
     .btn { font: 800 0.95rem 'Nunito', sans-serif; background: var(--teal); color: #fff; border: 0; border-radius: 6px; padding: 0.5rem 1rem; cursor: pointer; }
     .btn.light { background: #eee; color: var(--ink); }
@@ -191,6 +195,91 @@
     } catch (e) { return ""; }
   }
 
+  // ---- Sold / Hold buttons on a line that was picked from your stock ----
+  // Sold = records the sale and takes the quantity out of inventory (same as Sell (Offline) in admin).
+  // Hold = hides it from the shop but keeps it in inventory until the meet-up is done and the cash is in hand.
+  const ITEM_COLS = "id,title,category,asking_price,quantity,status,on_hold_at,cost_basis,internal_notes";
+  const MEET_RE = /\s*\[\[MEETUP-HOLD[^\]]*\]\]/g;
+  const isMeetHold = (it) => !!it.on_hold_at && /\[\[MEETUP-HOLD/.test(it.internal_notes || "");
+  const stripMeet = (n) => (n || "").replace(MEET_RE, "").trim() || null;
+  const isGone = (it) => it.status === "sold" || Number(it.quantity) <= 0;
+  let custColWarned = false;
+  async function insertSale(row, who) {
+    const name = (who.name || "").trim(), contact = (who.contact || "").trim();
+    if (name || contact) {
+      const res = await supabaseClient.from("sales").insert({ ...row, customer_name: name || null, customer_contact: contact || null });
+      if (!res.error) return res;
+      if (!/customer_(name|contact)|schema cache|column/i.test(res.error.message)) return res;
+      if (!custColWarned) { custColWarned = true; alert("The sale is being recorded, but the customer can't be saved yet: run sales_customer_setup.sql in the Supabase SQL Editor once, then reload."); }
+    }
+    return await supabaseClient.from("sales").insert(row);
+  }
+  async function freshItem(row) {
+    const r = await supabaseClient.from("items").select(ITEM_COLS).eq("id", row._item.id).single();
+    if (r.error || !r.data) { alert("Couldn't read that item from inventory: " + ((r.error && r.error.message) || "not found") + ". Log in on the admin page in this browser first."); return null; }
+    row._item = { ...row._item, ...r.data }; showActions(row);
+    return r.data;
+  }
+  async function sellLine(row) {
+    if (!row._item) return;
+    const item = await freshItem(row); if (!item) return;
+    if (isGone(item)) { alert("This item already has no units left in stock, so there is nothing to sell. (It may already be recorded as sold.)"); return; }
+    const qty = Math.max(1, Math.round(Number(row.querySelector(".lq").value) || 1));
+    const price = Number(row.querySelector(".lp").value);
+    if (qty > Number(item.quantity)) { alert(`Only ${item.quantity} in stock; the quantity on this line is ${qty}.`); return; }
+    if (!Number.isFinite(price) || price < 0) { alert("Put a valid price on this line first."); return; }
+    let last = "Kijiji"; try { last = localStorage.getItem("vp_last_channel") || last; } catch (e) { /* ignore */ }
+    const channel = prompt("Where did this sell? (e.g. Kijiji, Facebook Marketplace, In Person)", last);
+    if (channel === null) return;
+    try { localStorage.setItem("vp_last_channel", channel.trim() || last); } catch (e) { /* ignore */ }
+    const remaining = Number(item.quantity) - qty;
+    if (!confirm(`Record the sale and take it out of inventory?\n\n${qty} x "${item.title}" @ $${price.toFixed(2)} each` + (channel.trim() ? ` via ${channel.trim()}` : "") + `\n\n` + (remaining > 0 ? `${remaining} will remain in stock.` : "This marks the listing as sold. Only do this once the cash is in your hands."))) return;
+    const cost = item.cost_basis !== null && item.cost_basis !== undefined && item.cost_basis !== "" ? Number(item.cost_basis) : Math.round((Number(item.asking_price) || 0) * 25) / 100;
+    const contact = $("fContact").value.trim() || $("fEmail").value.trim();
+    const who = { name: $("fName").value.trim(), contact };
+    const sale = await insertSale({ item_id: item.id, title: item.title, category: item.category, quantity: qty, price_each: price, cost_basis_each: cost, channel: channel.trim() || null }, who);
+    if (sale.error) { alert("Couldn't record the sale: " + sale.error.message); return; }
+    const upd = remaining > 0 ? { quantity: remaining } : { quantity: 0, status: "sold" };
+    if (isMeetHold(item)) { upd.on_hold_at = null; upd.internal_notes = stripMeet(item.internal_notes); }
+    const done = await supabaseClient.from("items").update(upd).eq("id", item.id);
+    if (done.error) { alert("The sale was recorded, but inventory could not be updated: " + done.error.message); return; }
+    row._item = { ...item, ...upd }; showActions(row);
+    const info = row.querySelector(".act-info"); if (info) info.textContent = "Recorded as sold and taken out of inventory.";
+  }
+  async function holdLine(row, release) {
+    if (!row._item) return;
+    const item = await freshItem(row); if (!item) return;
+    if (isGone(item)) { alert("This item is already sold, so it can't be put on hold."); return; }
+    if (release) {
+      if (!isMeetHold(item)) { alert("This item isn't on a meet-up hold."); return; }
+      if (!confirm(`Put "${item.title}" back on sale?`)) return;
+      const r = await supabaseClient.from("items").update({ on_hold_at: null, internal_notes: stripMeet(item.internal_notes) }).eq("id", item.id);
+      if (r.error) { alert("Couldn't update: " + r.error.message); return; }
+    } else {
+      if (item.on_hold_at) { alert("This item is already on hold."); return; }
+      if (!confirm(`Put "${item.title}" on hold for the meet-up?\n\nIt disappears from the shop right away but stays in your inventory (nothing is recorded as sold) until you click Sold after you've been paid.`)) return;
+      const who = $("fName").value.trim() || $("fContact").value.trim() || "buyer";
+      const note = `[[MEETUP-HOLD for ${who.replace(/[\]\[]/g, "")}, receipt ${$("fNo").value}, ${$("fDate").value}: sold in principle, waiting for the meet-up and the cash]]`;
+      const r = await supabaseClient.from("items").update({ on_hold_at: new Date().toISOString(), internal_notes: `${item.internal_notes ? item.internal_notes.trim() + " " : ""}${note}` }).eq("id", item.id);
+      if (r.error) { alert("Couldn't update: " + r.error.message); return; }
+    }
+    await freshItem(row);
+  }
+  function showActions(row) {
+    const box = row.querySelector(".line-act"), it = row._item;
+    box.innerHTML = "";
+    if (!it || !it.id) { box.hidden = true; return; }
+    box.hidden = false;
+    const gone = isGone(it), meet = isMeetHold(it);
+    const info = document.createElement("span"); info.className = "act-info";
+    info.textContent = gone ? "Sold / no stock left" : meet ? "On hold for a meet-up (still in inventory)" : it.on_hold_at ? "On hold (hidden from the shop)" : `In stock: ${it.quantity}, on sale`;
+    box.appendChild(info);
+    const mk = (label, cls, fn, dis) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn " + cls; b.textContent = label; b.disabled = !!dis; b.addEventListener("click", fn); box.appendChild(b); return b; };
+    mk("Sold: take it out of inventory", "print", () => sellLine(row), gone);
+    if (!gone && meet) mk("Release hold (back on sale)", "light", () => holdLine(row, true));
+    else if (!gone && !it.on_hold_at) mk("Put on hold for the meet-up", "light", () => holdLine(row, false));
+  }
+
   // ---- stock search: type part of a title, pick it, and the name and price fill in. Read-only: nothing in inventory changes. ----
   function attachStockSearch(row) {
     const input = row.querySelector(".ld"), box = row.querySelector(".sug");
@@ -198,6 +287,7 @@
     const hide = () => { box.hidden = true; box.innerHTML = ""; };
     function pick(it) {
       input.value = it.title;
+      row._item = it.id ? it : null; showActions(row);
       row.querySelector(".lp").value = Number(it.asking_price || 0).toFixed(2);
       if (!row.querySelector(".lq").value) row.querySelector(".lq").value = 1;
       hide(); render();
@@ -206,7 +296,10 @@
       const words = input.value.replace(/[%_,()*\\]/g, " ").trim().split(/\s+/).filter(Boolean);
       const mine = ++seq;
       if (input.value.trim().length < 2 || typeof supabaseClient === "undefined") { hide(); return; }
-      const res = await supabaseClient.from("items").select("title,asking_price,quantity,status,on_hold_at,brand").ilike("title", "%" + words.join("%") + "%").limit(40);
+      const pattern = "%" + words.join("%") + "%";
+      // Logged in as the owner we can read the item id and cost (needed for the Sold / Hold buttons); otherwise fall back to the public columns.
+      let res = await supabaseClient.from("items").select("id,title,category,asking_price,quantity,status,on_hold_at,brand,cost_basis,internal_notes").ilike("title", pattern).limit(40);
+      if (res.error) res = await supabaseClient.from("items").select("title,asking_price,quantity,status,on_hold_at,brand").ilike("title", pattern).limit(40);
       if (mine !== seq) return;
       box.innerHTML = "";
       if (res.error) { box.innerHTML = '<div class="none">Search is not available right now. You can still type the item by hand.</div>'; box.hidden = false; return; }
@@ -224,7 +317,10 @@
       });
       box.hidden = false;
     }
-    input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(search, 250); });
+    input.addEventListener("input", () => {
+      if (row._item && input.value !== row._item.title) { row._item = null; showActions(row); }
+      clearTimeout(timer); timer = setTimeout(search, 250);
+    });
     input.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
     input.addEventListener("blur", () => setTimeout(hide, 150));
   }
@@ -233,7 +329,7 @@
   function addLine(desc = "", qty = 1, price = "") {
     const row = document.createElement("div");
     row.className = "line-row";
-    row.innerHTML = `<div class="ld-wrap"><input class="ld" placeholder="Type to search your stock, or write anything" autocomplete="off" /><div class="sug" hidden></div></div><input class="lq" type="number" min="1" step="1" /><input class="lp" type="number" min="0" step="0.01" placeholder="0.00" /><button type="button" class="btn x" title="Remove this line">&times;</button>`;
+    row.innerHTML = `<div class="ld-wrap"><input class="ld" placeholder="Type to search your stock, or write anything" autocomplete="off" /><div class="sug" hidden></div></div><input class="lq" type="number" min="1" step="1" /><input class="lp" type="number" min="0" step="0.01" placeholder="0.00" /><button type="button" class="btn x" title="Remove this line">&times;</button><div class="line-act" hidden></div>`;
     row.querySelector(".ld").value = desc; row.querySelector(".lq").value = qty; row.querySelector(".lp").value = price;
     row.querySelectorAll("input").forEach((i) => i.addEventListener("input", render));
     attachStockSearch(row);
