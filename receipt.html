@@ -95,10 +95,15 @@
       .panel, .viewbar { display: none; }
       .page { margin: 0; box-shadow: none; zoom: 1 !important; }
       .receipt { border-color: transparent; }
+      #vpToast { display: none !important; }
     }
+    #vpToast { position: fixed; top: 0.8rem; left: 50%; transform: translateX(-50%); z-index: 9999; max-width: min(42rem, 92vw); padding: 0.85rem 1.2rem; border-radius: 0.5rem; font-weight: 700; line-height: 1.35; box-shadow: 0 4px 18px rgba(0,0,0,0.35); background: #1f7a3d; color: #fff; border: 2px solid #fff; cursor: pointer; font-family: system-ui, sans-serif; }
+    #vpToast.err { background: #b3261e; }
+    #vpToast[hidden] { display: none; }
   </style>
 </head>
 <body>
+  <div id="vpToast" role="status" aria-live="polite" hidden></div>
   <div class="panel">
     <h1>Customer receipt</h1>
     <div class="grid">
@@ -202,6 +207,15 @@
   const MEET_RE = /\s*\[\[MEETUP-HOLD[^\]]*\]\]/g;
   const isMeetHold = (it) => !!it.on_hold_at && /\[\[MEETUP-HOLD/.test(it.internal_notes || "");
   const stripMeet = (n) => (n || "").replace(MEET_RE, "").trim() || null;
+  let vpToastTimer = null;
+  function notify(msg, isError) {
+    const t = document.getElementById("vpToast");
+    t.textContent = msg; t.classList.toggle("err", !!isError); t.hidden = false;
+    clearTimeout(vpToastTimer);
+    vpToastTimer = setTimeout(() => { t.hidden = true; }, isError ? 20000 : 12000);
+    t.onclick = () => { t.hidden = true; };
+  }
+  let actBusy = false;
   const isGone = (it) => it.status === "sold" || Number(it.quantity) <= 0;
   let custColWarned = false;
   async function insertSale(row, who) {
@@ -221,6 +235,11 @@
     return r.data;
   }
   async function sellLine(row) {
+    if (actBusy) return;
+    actBusy = true;
+    try { await sellLineInner(row); } finally { actBusy = false; }
+  }
+  async function sellLineInner(row) {
     if (!row._item) return;
     const item = await freshItem(row); if (!item) return;
     if (isGone(item)) { alert("This item already has no units left in stock, so there is nothing to sell. (It may already be recorded as sold.)"); return; }
@@ -243,10 +262,16 @@
     if (isMeetHold(item)) { upd.on_hold_at = null; upd.internal_notes = stripMeet(item.internal_notes); }
     const done = await supabaseClient.from("items").update(upd).eq("id", item.id);
     if (done.error) { alert("The sale was recorded, but inventory could not be updated: " + done.error.message); return; }
+    notify(`DONE: sale recorded: ${qty} x ${item.title} @ $${price.toFixed(2)}` + (channel.trim() ? ` via ${channel.trim()}` : "") + (remaining > 0 ? `. ${remaining} left in stock.` : ". Taken out of inventory (marked sold)."));
     row._item = { ...item, ...upd }; showActions(row);
     const info = row.querySelector(".act-info"); if (info) info.textContent = "Recorded as sold and taken out of inventory.";
   }
   async function holdLine(row, release) {
+    if (actBusy) return;
+    actBusy = true;
+    try { await holdLineInner(row, release); } finally { actBusy = false; }
+  }
+  async function holdLineInner(row, release) {
     if (!row._item) return;
     const item = await freshItem(row); if (!item) return;
     if (isGone(item)) { alert("This item is already sold, so it can't be put on hold."); return; }
@@ -255,6 +280,7 @@
       if (!confirm(`Put "${item.title}" back on sale?`)) return;
       const r = await supabaseClient.from("items").update({ on_hold_at: null, internal_notes: stripMeet(item.internal_notes) }).eq("id", item.id);
       if (r.error) { alert("Couldn't update: " + r.error.message); return; }
+      notify(`DONE: "${item.title}" is back on sale.`);
     } else {
       if (item.on_hold_at) { alert("This item is already on hold."); return; }
       if (!confirm(`Put "${item.title}" on hold for the meet-up?\n\nIt disappears from the shop right away but stays in your inventory (nothing is recorded as sold) until you click Sold after you've been paid.`)) return;
@@ -262,6 +288,7 @@
       const note = `[[MEETUP-HOLD for ${who.replace(/[\]\[]/g, "")}, receipt ${$("fNo").value}, ${$("fDate").value}: sold in principle, waiting for the meet-up and the cash]]`;
       const r = await supabaseClient.from("items").update({ on_hold_at: new Date().toISOString(), internal_notes: `${item.internal_notes ? item.internal_notes.trim() + " " : ""}${note}` }).eq("id", item.id);
       if (r.error) { alert("Couldn't update: " + r.error.message); return; }
+      notify(`DONE: "${item.title}" is on hold for the meet-up. It is off the shop but still in your inventory (not recorded as sold).`);
     }
     await freshItem(row);
   }

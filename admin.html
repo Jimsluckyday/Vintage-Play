@@ -8,8 +8,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Bangers&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/style.css" />
+  <style>
+    #vpToast { position: fixed; top: 0.8rem; left: 50%; transform: translateX(-50%); z-index: 9999; max-width: min(42rem, 92vw); padding: 0.85rem 1.2rem; border-radius: 0.5rem; font-weight: 700; line-height: 1.35; box-shadow: 0 4px 18px rgba(0,0,0,0.35); background: #1f7a3d; color: #fff; border: 2px solid #fff; cursor: pointer; }
+    #vpToast.err { background: #b3261e; }
+    #vpToast[hidden] { display: none; }
+  </style>
 </head>
 <body>
+  <div id="vpToast" role="status" aria-live="polite" hidden></div>
 
   <div id="versionBanner" class="version-banner" hidden>
     A newer version of this page is available.
@@ -1674,6 +1680,33 @@
     // Saves one sale row. When a customer is given it also stores them; if the customer columns haven't been added yet
     // (sales_customer_setup.sql), the sale is still recorded without them and the owner is told once.
     let customerColumnWarned = false;
+    // ---- Visible "done" / error message, plus safeguards against recording the same sale twice ----
+    let vpToastTimer = null;
+    function notify(msg, isError) {
+      const t = document.getElementById("vpToast");
+      if (!t) { alert(msg); return; }
+      t.textContent = msg;
+      t.classList.toggle("err", !!isError);
+      t.hidden = false;
+      clearTimeout(vpToastTimer);
+      vpToastTimer = setTimeout(() => { t.hidden = true; }, isError ? 20000 : 12000);
+      t.onclick = () => { t.hidden = true; };
+    }
+    // Reads the item straight from the database (the list on screen may be old, e.g. after a sale made on another page).
+    async function freshStock(id) {
+      const r = await supabaseClient.from("items").select("quantity,status").eq("id", id).single();
+      return r.error ? null : r.data;
+    }
+    // Most recent sale logged for this item in the last 3 days, or null.
+    async function recentSaleFor(itemId) {
+      const since = new Date(Date.now() - 3 * 86400000).toISOString();
+      const r = await supabaseClient.from("sales").select("sold_at,quantity,price_each,channel").eq("item_id", itemId).gte("sold_at", since).order("sold_at", { ascending: false }).limit(1);
+      return !r.error && r.data && r.data.length ? r.data[0] : null;
+    }
+    function priorSaleText(prior) {
+      return `${prior.quantity} x $${Number(prior.price_each).toFixed(2)}${prior.channel ? ` via ${prior.channel}` : ""} on ${new Date(prior.sold_at).toLocaleString()}`;
+    }
+
     async function insertSale(row, who) {
       const name = ((who && who.name) || "").trim(), contact = ((who && who.contact) || "").trim();
       if (name || contact) {
@@ -1924,6 +1957,13 @@
     });
     document.getElementById("osDate").value = new Date().toISOString().slice(0, 10);
     document.getElementById("osRecordBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("osRecordBtn");
+      if (btn.disabled) return;
+      const label = btn.innerHTML;
+      btn.disabled = true; btn.textContent = "Recording... please wait";
+      try { await osRecord(); } finally { btn.disabled = false; btn.innerHTML = label; }
+    });
+    async function osRecord() {
       const err = document.getElementById("osError");
       err.hidden = true;
       if (!osLines.length) { err.textContent = "Search for the item sold and click it to add it first."; err.hidden = false; return; }
@@ -1931,6 +1971,17 @@
       const contact = document.getElementById("osContact").value.trim();
       const channel = document.getElementById("osChannel").value;
       const plan = osLines.map((l) => ({ item: l.item, qty: Math.min(l.qty, Number(l.item.quantity)), price: l.price, cost: l.cost }));
+      // Re-read each item from the database first: the list on screen may be old (a sale made on another page or tab).
+      for (const x of plan) {
+        const fresh = await freshStock(x.item.id);
+        if (fresh) {
+          if (fresh.status === "sold" || Number(fresh.quantity) <= 0) { err.textContent = `"${x.item.title}" is already sold (no units left), so nothing was recorded. If you recorded it a moment ago, it is done.`; err.hidden = false; osLines = osLines.filter((l) => l.item.id !== x.item.id); osRender(); await loadItems(); return; }
+          x.item = { ...x.item, quantity: fresh.quantity, status: fresh.status };
+          x.qty = Math.min(x.qty, Number(fresh.quantity));
+        }
+        const prior = await recentSaleFor(x.item.id);
+        if (prior && !confirm(`A sale of "${x.item.title}" was already recorded: ${priorSaleText(prior)}.\n\nRecord another sale of it?\n\nOK = yes, record another. Cancel = stop (nothing is changed).`)) return;
+      }
       const dateVal = document.getElementById("osDate").value;
       const soldAt = dateVal ? new Date(`${dateVal}T12:00:00`).toISOString() : null;
       const total = plan.reduce((t, x) => t + x.qty * x.price, 0);
@@ -1942,10 +1993,11 @@
       await loadSales();
       await loadItems();
       if (!res.ok) return;
+      notify("DONE: sale recorded: " + plan.map((x) => `${x.qty} x ${x.item.title} @ $${x.price.toFixed(2)}`).join("; ") + ` via ${channel}.` + (plan.every((x) => Number(x.item.quantity) - x.qty <= 0) ? " Taken out of inventory (marked sold)." : " Stock updated."));
       osLines = []; osRender();
       document.getElementById("osName").value = ""; document.getElementById("osContact").value = ""; document.getElementById("osDate").value = new Date().toISOString().slice(0, 10);
       document.getElementById("offlineSaleBox").open = false;
-    });
+    }
 
     function renderOrderList(orders) {
       lastOrders = orders;
@@ -3573,9 +3625,24 @@
     // through the site's own cart) and pulls the sold quantity out of stock.
     // A partial-quantity sale just reduces quantity and leaves the listing up;
     // selling the last unit marks the item sold, same as the manual status field.
+    let saleBusy = false;
     async function sellItem(id) {
+      if (saleBusy) return;
+      saleBusy = true;
+      try { await sellItemInner(id); } finally { saleBusy = false; }
+    }
+    async function sellItemInner(id) {
       const item = items.find((i) => i.id === id);
       if (!item) return;
+      const fresh = await freshStock(id);
+      if (fresh) { item.quantity = fresh.quantity; item.status = fresh.status; }
+      if (fresh && (fresh.status === "sold" || Number(fresh.quantity) <= 0)) {
+        alert(`"${item.title}" is already sold (no units left), so nothing was recorded. If you recorded it a moment ago, it is done.`);
+        await loadItems();
+        return;
+      }
+      const prior = await recentSaleFor(item.id);
+      if (prior && !confirm(`A sale of "${item.title}" was already recorded: ${priorSaleText(prior)}.\n\nRecord another sale of it?\n\nOK = yes, record another. Cancel = stop (nothing is changed).`)) return;
       const maxQty = Number(item.quantity) || 0;
       if (maxQty <= 0) {
         alert("No units left in stock to sell for this item.");
@@ -3636,6 +3703,8 @@
       const { error: itemError } = await supabaseClient.from("items").update(updates).eq("id", id);
       if (itemError) {
         alert(`Sale was recorded, but couldn't update inventory: ${itemError.message}`);
+      } else {
+        notify(`DONE: sale recorded: ${qty} x ${item.title} @ $${price.toFixed(2)}` + (channel.trim() ? ` via ${channel.trim()}` : "") + (remaining > 0 ? `. ${remaining} left in stock.` : `. Taken out of inventory (marked sold).`));
       }
 
       await loadSales();
