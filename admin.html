@@ -418,6 +418,21 @@
     </div>
 
     <div class="section" data-tab="expenses">
+      <h2>Monthly expenses (added automatically)</h2>
+      <p class="hint">Costs that repeat every month: your share of rent and utilities, internet and phone, subscriptions. Each month's entry is dated the 1st and is added on its own the next time you open admin, so nothing has to be typed in. Months that were missed are filled in too. They show in the lists, totals, Excel, CSV and print report like any other expense.</p>
+      <table class="summary-table" id="recTable"></table>
+      <p class="hint" id="recNote" hidden></p>
+      <div style="display:flex;flex-wrap:wrap;gap:0.75rem;margin-top:0.75rem;">
+        <div><label for="recName">What it is</label><input type="text" id="recName" placeholder="e.g. Domain name" style="max-width:18rem;" /></div>
+        <div><label for="recCategory">Category</label><select id="recCategory" style="max-width:16rem;"></select></div>
+        <div><label for="recAmount">Amount per month ($)</label><input type="number" id="recAmount" min="0" step="0.01" style="max-width:9rem;" /></div>
+        <div><label for="recStart">Starting month</label><input type="month" id="recStart" style="max-width:11rem;" /></div>
+      </div>
+      <p class="error-text" id="recError" hidden></p>
+      <button type="button" class="btn secondary" id="recAddBtn">Add monthly expense</button>
+    </div>
+
+    <div class="section" data-tab="expenses">
       <h2>Expenses report</h2>
       <p class="hint" id="exSetupNote" hidden></p>
       <div class="btn-row" style="align-items:center;">
@@ -1730,7 +1745,7 @@
     document.getElementById("reportExportBtn").addEventListener("click", exportSalesWorkbook);
 
     // ---- Expenses: money spent running the business, kept for tax time (printable and downloadable) ----
-    const EXPENSE_CATEGORIES = ["Marketplace fees", "Shipping labels and postage", "Packaging and supplies", "Inventory purchases", "Travel (bus, gas, parking)", "Software and subscriptions", "Payment processing fees", "Advertising", "Equipment and tools", "Other"];
+    const EXPENSE_CATEGORIES = ["Marketplace fees", "Shipping labels and postage", "Packaging and supplies", "Inventory purchases", "Travel (bus, gas, parking)", "Software and subscriptions", "Home office: rent share", "Home office: utilities share", "Internet and phone", "Payment processing fees", "Advertising", "Equipment and tools", "Other"];
     const EXPENSE_PURCHASES = "Inventory purchases"; // already counted through the cost of items sold, so left out of the profit sum
     let expenses = [];
     let expensesError = "";
@@ -1738,12 +1753,115 @@
     const exMoney = (n) => `$${Number(n || 0).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const exToday = () => new Date().toISOString().slice(0, 10);
 
-    async function loadExpenses() {
+    async function fetchExpenses() {
       const { data, error } = await supabaseClient.from("expenses").select("*").order("spent_on", { ascending: false }).order("created_at", { ascending: false });
       if (error) { console.error("Couldn't load expenses:", error.message); expenses = []; expensesError = error.message; }
       else { expenses = data; expensesError = ""; }
       renderExpenses();
     }
+    async function loadExpenses() {
+      await fetchExpenses();
+      if (!recurringChecked) { recurringChecked = true; await ensureRecurring(); } else await loadRecurring();
+    }
+
+    // ---- Monthly (recurring) expenses: a month's entry is added by itself the next time admin is opened ----
+    let recurring = [];
+    let recurringChecked = false;
+    const monthIdx = (ymd) => { const [y, m] = String(ymd).slice(0, 7).split("-").map(Number); return y * 12 + (m - 1); };
+    const idxKey = (k) => `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, "0")}`;
+    async function loadRecurring() {
+      const r = await supabaseClient.from("recurring_expenses").select("*").order("start_month", { ascending: true });
+      recurring = r.error ? [] : r.data;
+      renderRecurring(!r.error);
+      return !r.error;
+    }
+    async function ensureRecurring() {
+      const ok = await loadRecurring();
+      if (!ok) return;
+      const have = new Set(expenses.map((x) => x.recurring_key).filter(Boolean));
+      const now = new Date();
+      const cur = now.getFullYear() * 12 + now.getMonth();
+      const rows = [];
+      recurring.forEach((r) => {
+        const end = r.end_month ? Math.min(cur, monthIdx(r.end_month)) : cur;
+        for (let k = monthIdx(r.start_month); k <= end; k++) {
+          const key = `${r.id}:${idxKey(k)}`;
+          if (!have.has(key)) rows.push({ spent_on: `${idxKey(k)}-01`, category: r.category, vendor: r.vendor, description: r.name, amount: r.amount, notes: "Monthly expense (added automatically)", recurring_key: key });
+        }
+      });
+      if (!rows.length) return;
+      const res = await supabaseClient.from("expenses").upsert(rows, { onConflict: "recurring_key", ignoreDuplicates: true });
+      if (res.error) { console.error("Couldn't add monthly expenses:", res.error.message); return; }
+      await fetchExpenses();
+      notify(`DONE: ${rows.length} monthly expense${rows.length === 1 ? "" : "s"} added automatically (${rows.map((x) => x.description).slice(0, 3).join(", ")}${rows.length > 3 ? ", ..." : ""}).`);
+    }
+    function renderRecurring(ready) {
+      const t = document.getElementById("recTable");
+      if (!t) return;
+      const catSel = document.getElementById("recCategory");
+      if (catSel && !catSel.options.length) catSel.innerHTML = EXPENSE_CATEGORIES.map((c) => `<option>${escapeHtml(c)}</option>`).join("");
+      const start = document.getElementById("recStart");
+      if (start && !start.value) start.value = exToday().slice(0, 7);
+      const note = document.getElementById("recNote");
+      if (ready === false) { note.hidden = false; note.textContent = "Monthly expenses aren't set up yet: run expenses_recurring_2026-12-25.sql in the Supabase SQL Editor once, then reload this page."; }
+      else note.hidden = true;
+      const cur = new Date().getFullYear() * 12 + new Date().getMonth();
+      const mlabel = (ymd) => new Date(`${String(ymd).slice(0, 7)}-01T12:00:00`).toLocaleDateString("en-CA", { month: "short", year: "numeric" });
+      t.innerHTML = `<tr><th>What</th><th>Category</th><th>Per month</th><th>From</th><th>Until</th><th></th></tr>` +
+        (recurring.length ? recurring.map((r) => {
+          const ended = r.end_month && monthIdx(r.end_month) < cur;
+          const actions = r.end_month ? (ended ? "Ended" : "Stops after this month") : `<button type="button" class="btn secondary" data-rec-change="${r.id}">Change amount</button> <button type="button" class="btn danger" data-rec-stop="${r.id}">Stop after this month</button>`;
+          return `<tr><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.category)}</td><td>${exMoney(r.amount)}</td><td>${mlabel(r.start_month)}</td><td>${r.end_month ? mlabel(r.end_month) : "ongoing"}</td><td>${actions}</td></tr>`;
+        }).join("") : `<tr><td colspan="6">No monthly expenses yet.</td></tr>`);
+    }
+    document.getElementById("recTable").addEventListener("click", async (e) => {
+      const ch = e.target.dataset.recChange, stop = e.target.dataset.recStop;
+      const r = recurring.find((x) => String(x.id) === (ch || stop));
+      if (!r) return;
+      const now = new Date();
+      const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+      const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+      const nextMonth = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-01`;
+      if (stop) {
+        if (!confirm(`Stop "${r.name}" after this month?\n\nThis month's entry and the past ones stay. Nothing is added for later months.`)) return;
+        const res = await supabaseClient.from("recurring_expenses").update({ end_month: thisMonth }).eq("id", r.id);
+        if (res.error) { alert(`Couldn't change it: ${res.error.message}`); return; }
+        await loadRecurring();
+        notify(`DONE: "${r.name}" will stop after this month.`);
+      } else {
+        const input = prompt(`New amount per month for "${r.name}" (now ${exMoney(r.amount)}).\n\nIt applies from next month on. This month's entry and the past ones stay as they are (edit one in the list below if it needs fixing).`, Number(r.amount).toFixed(2));
+        if (input === null) return;
+        const amt = parseFloat(input);
+        if (!Number.isFinite(amt) || amt < 0) { alert("Enter a valid amount, for example 125.00."); return; }
+        const ins = await supabaseClient.from("recurring_expenses").insert({ name: r.name, category: r.category, vendor: r.vendor, amount: amt, start_month: nextMonth });
+        if (ins.error) { alert(`Couldn't change it: ${ins.error.message}`); return; }
+        const upd = await supabaseClient.from("recurring_expenses").update({ end_month: thisMonth }).eq("id", r.id);
+        if (upd.error) { alert(`The new amount was added, but the old one couldn't be ended: ${upd.error.message}. Press "Stop after this month" on the old line.`); }
+        await loadRecurring();
+        notify(`DONE: "${r.name}" will be ${exMoney(amt)} a month from next month.`);
+      }
+    });
+    document.getElementById("recAddBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("recAddBtn");
+      if (btn.disabled) return;
+      const err = document.getElementById("recError");
+      err.hidden = true;
+      const name = document.getElementById("recName").value.trim();
+      const amount = parseFloat(document.getElementById("recAmount").value);
+      const month = document.getElementById("recStart").value;
+      if (!name) { err.textContent = "Say what it is, for example Domain name."; err.hidden = false; return; }
+      if (!Number.isFinite(amount) || amount < 0) { err.textContent = "Enter the amount per month, for example 12.50."; err.hidden = false; return; }
+      if (!month) { err.textContent = "Pick the first month."; err.hidden = false; return; }
+      btn.disabled = true;
+      try {
+        const res = await supabaseClient.from("recurring_expenses").insert({ name, category: document.getElementById("recCategory").value, amount, start_month: `${month}-01` });
+        if (res.error) { err.textContent = `Couldn't save it: ${res.error.message}. If this is the first time, run expenses_recurring_2026-12-25.sql in the Supabase SQL Editor once.`; err.hidden = false; return; }
+        document.getElementById("recName").value = ""; document.getElementById("recAmount").value = "";
+        await ensureRecurring();
+        await loadRecurring();
+        notify(`DONE: monthly expense saved: ${name}, ${exMoney(amount)} a month from ${month}.`);
+      } finally { btn.disabled = false; }
+    });
 
     function exRange() {
       return periodRange(document.getElementById("exPeriod").value, document.getElementById("exFrom").value, document.getElementById("exTo").value);
