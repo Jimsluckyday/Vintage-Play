@@ -57,6 +57,7 @@
       <button type="button" class="admin-tab" role="tab" data-tab-btn="orders">Orders <span class="tab-n" id="tabOrderN"></span></button>
       <button type="button" class="admin-tab" role="tab" data-tab-btn="promos">Sales &amp; Coupons</button>
       <button type="button" class="admin-tab" role="tab" data-tab-btn="reports">Reports</button>
+      <button type="button" class="admin-tab" role="tab" data-tab-btn="expenses">Expenses</button>
       <button type="button" class="admin-tab" role="tab" data-tab-btn="setup">Setup</button>
     </nav>
 
@@ -181,6 +182,12 @@
         <input type="search" id="osSearch" placeholder="e.g. mario bros 3" style="max-width:26rem;" />
         <div id="osMatches"></div>
         <div id="osLines"></div>
+        <div style="display:flex;flex-wrap:wrap;gap:0.75rem;margin-top:0.5rem;">
+          <div><label for="osShip">Shipping the buyer paid ($, optional)</label><input type="number" id="osShip" min="0" step="0.01" style="max-width:11rem;" /></div>
+          <div><label for="osFee">Marketplace fee ($, optional)</label><input type="number" id="osFee" min="0" step="0.01" style="max-width:11rem;" /></div>
+          <div><label for="osLabelCost">Shipping label cost ($, optional)</label><input type="number" id="osLabelCost" min="0" step="0.01" style="max-width:11rem;" /></div>
+        </div>
+        <p class="hint">Optional: for eBay and other shipped sales. The fee and label are saved as expenses (Expenses tab) and the shipping is kept with the sale. Sales tax that eBay collects is not yours, so leave it out. Leave all three blank for Kijiji or in-person sales.</p>
         <p class="error-text" id="osError" hidden></p>
         <button type="button" class="btn" id="osRecordBtn">Record sale &amp; remove from inventory</button>
       </details>
@@ -387,6 +394,60 @@
       <table class="summary-table" id="reportChannelTable"></table>
       <h3 style="margin-top:1.25rem;">Best Sellers (top 15 by revenue)</h3>
       <table class="summary-table" id="reportTopTable"></table>
+    </div>
+
+    <div class="section" data-tab="expenses">
+      <h2 id="exFormTitle">Add an expense</h2>
+      <p class="hint">Money you spent running the business: eBay and other marketplace fees, shipping labels, boxes and tape, bus fare to buy stock, software, and so on. Sales you record with fees and a label cost fill these in for you. Each one is kept with its date, so the report below can be printed or downloaded for tax time.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:0.75rem;">
+        <div><label for="exDate">Date</label><input type="date" id="exDate" style="max-width:11rem;" /></div>
+        <div><label for="exCategory">Category</label><select id="exCategory" style="max-width:18rem;"></select></div>
+        <div><label for="exAmount">Amount ($, CAD)</label><input type="number" id="exAmount" min="0" step="0.01" style="max-width:9rem;" /></div>
+      </div>
+      <label for="exVendor">Paid to (eBay, Chit Chats, Staples, bus fare...)</label>
+      <input type="text" id="exVendor" style="max-width:26rem;" />
+      <label for="exDesc">What it was for</label>
+      <input type="text" id="exDesc" placeholder="e.g. Label for the Sanyo calculator sale" />
+      <label for="exNotes">Receipt or reference (optional)</label>
+      <input type="text" id="exNotes" placeholder="e.g. order number, receipt kept in the blue folder" />
+      <p class="error-text" id="exError" hidden></p>
+      <div class="btn-row">
+        <button type="button" class="btn" id="exSaveBtn">Save expense</button>
+        <button type="button" class="btn secondary" id="exCancelBtn" hidden>Cancel edit</button>
+      </div>
+    </div>
+
+    <div class="section" data-tab="expenses">
+      <h2>Expenses report</h2>
+      <p class="hint" id="exSetupNote" hidden></p>
+      <div class="btn-row" style="align-items:center;">
+        <select id="exPeriod" style="max-width:16rem;">
+          <option value="thisYear">This year</option>
+          <option value="lastYear">Last year (tax year)</option>
+          <option value="thisMonth">This month</option>
+          <option value="lastMonth">Last month</option>
+          <option value="last30">Last 30 days</option>
+          <option value="last90">Last 90 days</option>
+          <option value="all">All time</option>
+          <option value="custom">Pick dates...</option>
+        </select>
+        <span id="exCustom" hidden>
+          <input type="date" id="exFrom" style="max-width:11rem;display:inline-block;" /> to
+          <input type="date" id="exTo" style="max-width:11rem;display:inline-block;" />
+        </span>
+        <button type="button" class="btn secondary" id="exXlsxBtn">Download (Excel)</button>
+        <button type="button" class="btn secondary" id="exCsvBtn">Download (CSV)</button>
+        <button type="button" class="btn secondary" id="exPrintBtn">Print or save as PDF</button>
+      </div>
+      <p class="hint" id="exPeriodNote" style="font-weight:700;"></p>
+      <div class="stat-grid" id="exStatGrid"></div>
+      <p class="hint" id="exProfitNote"></p>
+      <h3 style="margin-top:1.25rem;">By Category</h3>
+      <table class="summary-table" id="exCategoryTable"></table>
+      <h3 style="margin-top:1.25rem;">By Month</h3>
+      <table class="summary-table" id="exMonthTable"></table>
+      <h3 style="margin-top:1.25rem;">Every expense in this period</h3>
+      <table class="summary-table" id="exListTable"></table>
     </div>
 
     <div class="section" data-tab="inventory">
@@ -950,7 +1011,7 @@
     }
 
     // ---- Section tabs (one section group at a time instead of one long page) ----
-    const ADMIN_TABS = ["inventory", "item", "orders", "promos", "reports", "setup"];
+    const ADMIN_TABS = ["inventory", "item", "orders", "promos", "reports", "expenses", "setup"];
     let currentTab = null;
     const tabScroll = {};
 
@@ -1005,6 +1066,7 @@
       const fromLink = location.hash.replace("#", "");
       showTab(ADMIN_TABS.includes(fromLink) ? fromLink : (storedTab() || "inventory"), { top: true });
       loadSales().then(loadItems);
+      loadExpenses();
       loadOrders();
       loadPromos();
     }
@@ -1506,8 +1568,7 @@
     }
 
     // ---- Sales report: totals, breakdowns and an Excel download, from the sales log ----
-    function reportPeriod() {
-      const v = document.getElementById("reportPeriod").value;
+    function periodRange(v, fromVal, toVal) {
       const now = new Date();
       const y = now.getFullYear(), m = now.getMonth();
       const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -1519,7 +1580,7 @@
       else if (v === "last30") { to = new Date(day(now).getTime() + 86400000); from = new Date(to.getTime() - 30 * 86400000); label = "Last 30 days"; }
       else if (v === "last90") { to = new Date(day(now).getTime() + 86400000); from = new Date(to.getTime() - 90 * 86400000); label = "Last 90 days"; }
       else if (v === "custom") {
-        const f = document.getElementById("reportFrom").value, t = document.getElementById("reportTo").value;
+        const f = fromVal, t = toVal;
         from = f ? new Date(`${f}T00:00:00`) : null;
         to = t ? new Date(new Date(`${t}T00:00:00`).getTime() + 86400000) : null;
         label = `${f || "start"} to ${t || "today"}`;
@@ -1527,15 +1588,19 @@
       return { from, to, label };
     }
 
-    function reportRows() {
-      const { from, to } = reportPeriod();
+    function reportPeriod() {
+      return periodRange(document.getElementById("reportPeriod").value, document.getElementById("reportFrom").value, document.getElementById("reportTo").value);
+    }
+
+    function reportRows(range) {
+      const { from, to } = range || reportPeriod();
       return sales
         .map((x) => {
           const qty = Number(x.quantity) || 0, price = Number(x.price_each) || 0;
           const hasCost = x.cost_basis_each !== null && x.cost_basis_each !== undefined;
           const cost = hasCost ? Number(x.cost_basis_each) : Math.round(price * 25) / 100; // no cost on the sale: the 25% rule
           return { when: new Date(x.sold_at), title: x.title || "", category: categoryLabel(x.category) || "(none)", channel: x.channel || "(not noted)", qty, price,
-            revenue: qty * price, cost: qty * cost, hasCost, unitCost: cost, customer: x.customer_name || "", contact: x.customer_contact || "" };
+            revenue: qty * price, ship: Number(x.shipping_charged) || 0, cost: qty * cost, hasCost, unitCost: cost, customer: x.customer_name || "", contact: x.customer_contact || "" };
         })
         .filter((r) => (!from || r.when >= from) && (!to || r.when < to))
         .sort((a, b) => a.when - b.when);
@@ -1664,6 +1729,204 @@
     document.getElementById("reportTo").addEventListener("change", renderSalesReport);
     document.getElementById("reportExportBtn").addEventListener("click", exportSalesWorkbook);
 
+    // ---- Expenses: money spent running the business, kept for tax time (printable and downloadable) ----
+    const EXPENSE_CATEGORIES = ["Marketplace fees", "Shipping labels and postage", "Packaging and supplies", "Inventory purchases", "Travel (bus, gas, parking)", "Software and subscriptions", "Payment processing fees", "Advertising", "Equipment and tools", "Other"];
+    const EXPENSE_PURCHASES = "Inventory purchases"; // already counted through the cost of items sold, so left out of the profit sum
+    let expenses = [];
+    let expensesError = "";
+    let editingExpenseId = null;
+    const exMoney = (n) => `$${Number(n || 0).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const exToday = () => new Date().toISOString().slice(0, 10);
+
+    async function loadExpenses() {
+      const { data, error } = await supabaseClient.from("expenses").select("*").order("spent_on", { ascending: false }).order("created_at", { ascending: false });
+      if (error) { console.error("Couldn't load expenses:", error.message); expenses = []; expensesError = error.message; }
+      else { expenses = data; expensesError = ""; }
+      renderExpenses();
+    }
+
+    function exRange() {
+      return periodRange(document.getElementById("exPeriod").value, document.getElementById("exFrom").value, document.getElementById("exTo").value);
+    }
+    function exRows(range) {
+      const { from, to } = range || exRange();
+      return expenses
+        .map((x) => ({ id: x.id, when: new Date(`${String(x.spent_on).slice(0, 10)}T12:00:00`), date: String(x.spent_on).slice(0, 10), category: x.category || "Other", vendor: x.vendor || "", description: x.description || "", notes: x.notes || "", amount: Number(x.amount) || 0 }))
+        .filter((r) => (!from || r.when >= from) && (!to || r.when < to))
+        .sort((a, b) => a.when - b.when);
+    }
+    function exTotals(range) {
+      const rows = exRows(range), sale = reportRows(range);
+      const total = rows.reduce((t, r) => t + r.amount, 0);
+      const purchases = rows.filter((r) => r.category === EXPENSE_PURCHASES).reduce((t, r) => t + r.amount, 0);
+      const business = total - purchases;
+      const revenue = sale.reduce((t, r) => t + r.revenue, 0), ship = sale.reduce((t, r) => t + r.ship, 0), cost = sale.reduce((t, r) => t + r.cost, 0);
+      const r2 = (n) => Math.round(n * 100) / 100;
+      return { rows, total: r2(total), purchases: r2(purchases), business: r2(business), revenue: r2(revenue), ship: r2(ship), cost: r2(cost), net: r2(revenue + ship - cost - business), salesCount: sale.length };
+    }
+    function exGroup(rows, keyFn) {
+      const map = new Map();
+      rows.forEach((r) => { const k = keyFn(r); const g = map.get(k) || { key: k, count: 0, amount: 0 }; g.count += 1; g.amount += r.amount; map.set(k, g); });
+      return [...map.values()];
+    }
+    const exMonthLabel = (key) => new Date(`${key}-01T12:00:00`).toLocaleDateString("en-CA", { month: "long", year: "numeric" });
+
+    function renderExpenses() {
+      const sel = document.getElementById("exPeriod");
+      if (!sel) return;
+      const catSel = document.getElementById("exCategory");
+      if (!catSel.options.length) catSel.innerHTML = EXPENSE_CATEGORIES.map((c) => `<option>${escapeHtml(c)}</option>`).join("");
+      const dateEl = document.getElementById("exDate");
+      if (!dateEl.value) dateEl.value = exToday();
+      document.getElementById("exCustom").hidden = sel.value !== "custom";
+      const note = document.getElementById("exSetupNote");
+      if (expensesError) { note.hidden = false; note.textContent = `Expenses can't be loaded yet: ${expensesError}. If this is the first time, run expenses_setup.sql in the Supabase SQL Editor once, then reload this page.`; }
+      else note.hidden = true;
+      const range = exRange();
+      const t = exTotals(range);
+      document.getElementById("exPeriodNote").textContent = `${range.label}: ${t.rows.length} expense${t.rows.length === 1 ? "" : "s"} recorded.`;
+      const stat = (l, v) => `<div class="stat-tile"><div class="stat-value">${v}</div><div class="stat-label">${l}</div></div>`;
+      document.getElementById("exStatGrid").innerHTML =
+        stat("Business expenses", exMoney(t.business)) + stat("Item sales", exMoney(t.revenue)) + stat("Shipping collected", exMoney(t.ship)) +
+        stat("Cost of items sold", exMoney(t.cost)) + stat("Profit after expenses", exMoney(t.net)) + (t.purchases ? stat("Stock purchases logged", exMoney(t.purchases)) : "");
+      document.getElementById("exProfitNote").textContent = "Profit after expenses = item sales + shipping collected - cost of items sold - business expenses. Stock purchases you log here are shown separately and not taken off again, because the cost of items sold already covers them. Sales tax that a marketplace collects is not counted anywhere. Confirm how to report it with your accountant or the CRA.";
+      const catGroups = exGroup(t.rows, (r) => r.category).sort((a, b) => b.amount - a.amount);
+      document.getElementById("exCategoryTable").innerHTML = `<tr><th>Category</th><th>Entries</th><th>Total</th></tr>` +
+        (catGroups.length ? catGroups.map((g) => `<tr><td>${escapeHtml(g.key)}</td><td>${g.count}</td><td>${exMoney(g.amount)}</td></tr>`).join("") + `<tr class="summary-total-row"><td>Total</td><td>${t.rows.length}</td><td>${exMoney(t.total)}</td></tr>` : `<tr><td colspan="3">No expenses in this period.</td></tr>`);
+      const monthGroups = exGroup(t.rows, (r) => r.date.slice(0, 7)).sort((a, b) => a.key.localeCompare(b.key));
+      document.getElementById("exMonthTable").innerHTML = `<tr><th>Month</th><th>Entries</th><th>Total</th></tr>` +
+        (monthGroups.length ? monthGroups.map((g) => `<tr><td>${escapeHtml(exMonthLabel(g.key))}</td><td>${g.count}</td><td>${exMoney(g.amount)}</td></tr>`).join("") + `<tr class="summary-total-row"><td>Total</td><td>${t.rows.length}</td><td>${exMoney(t.total)}</td></tr>` : `<tr><td colspan="3">No expenses in this period.</td></tr>`);
+      document.getElementById("exListTable").innerHTML = `<tr><th>Date</th><th>Category</th><th>Paid to</th><th>What for</th><th>Amount</th><th></th></tr>` +
+        (t.rows.length ? [...t.rows].reverse().map((r) => `<tr><td>${r.date}</td><td>${escapeHtml(r.category)}</td><td>${escapeHtml(r.vendor)}</td><td>${escapeHtml(r.description)}${r.notes ? `<div class="meta">${escapeHtml(r.notes)}</div>` : ""}</td><td>${exMoney(r.amount)}</td><td><button type="button" class="btn secondary" data-ex-edit="${r.id}">Edit</button> <button type="button" class="btn danger" data-ex-del="${r.id}">Delete</button></td></tr>`).join("") : `<tr><td colspan="6">No expenses in this period.</td></tr>`);
+    }
+
+    function exResetForm() {
+      editingExpenseId = null;
+      document.getElementById("exFormTitle").textContent = "Add an expense";
+      document.getElementById("exSaveBtn").textContent = "Save expense";
+      document.getElementById("exCancelBtn").hidden = true;
+      ["exVendor", "exDesc", "exNotes", "exAmount"].forEach((id) => { document.getElementById(id).value = ""; });
+      document.getElementById("exDate").value = exToday();
+    }
+    document.getElementById("exSaveBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("exSaveBtn");
+      if (btn.disabled) return;
+      const err = document.getElementById("exError");
+      err.hidden = true;
+      const amount = parseFloat(document.getElementById("exAmount").value);
+      const spentOn = document.getElementById("exDate").value;
+      if (!spentOn) { err.textContent = "Pick the date of the expense."; err.hidden = false; return; }
+      if (!Number.isFinite(amount) || amount < 0) { err.textContent = "Enter the amount, for example 11.62."; err.hidden = false; return; }
+      const row = { spent_on: spentOn, category: document.getElementById("exCategory").value, vendor: document.getElementById("exVendor").value.trim() || null,
+        description: document.getElementById("exDesc").value.trim() || null, notes: document.getElementById("exNotes").value.trim() || null, amount };
+      const label = btn.textContent;
+      btn.disabled = true; btn.textContent = "Saving... please wait";
+      try {
+        const res = editingExpenseId ? await supabaseClient.from("expenses").update(row).eq("id", editingExpenseId) : await supabaseClient.from("expenses").insert(row);
+        if (res.error) { err.textContent = `Couldn't save it: ${res.error.message}. If this is the first time, run expenses_setup.sql in the Supabase SQL Editor once.`; err.hidden = false; return; }
+        const wasEdit = !!editingExpenseId;
+        exResetForm();
+        await loadExpenses();
+        notify(`DONE: expense ${wasEdit ? "updated" : "saved"}: ${exMoney(amount)} ${row.category}${row.description ? " (" + row.description + ")" : ""}.`);
+      } finally { btn.disabled = false; if (btn.textContent.startsWith("Saving")) btn.textContent = label; }
+    });
+    document.getElementById("exCancelBtn").addEventListener("click", exResetForm);
+    document.getElementById("exListTable").addEventListener("click", async (e) => {
+      const ed = e.target.dataset.exEdit, del = e.target.dataset.exDel;
+      if (ed) {
+        const x = expenses.find((r) => String(r.id) === ed);
+        if (!x) return;
+        editingExpenseId = x.id;
+        document.getElementById("exDate").value = String(x.spent_on).slice(0, 10);
+        const catSel = document.getElementById("exCategory");
+        if (![...catSel.options].some((o) => o.value === x.category)) catSel.insertAdjacentHTML("beforeend", `<option>${escapeHtml(x.category || "Other")}</option>`);
+        catSel.value = x.category || "Other";
+        document.getElementById("exAmount").value = Number(x.amount).toFixed(2);
+        document.getElementById("exVendor").value = x.vendor || ""; document.getElementById("exDesc").value = x.description || ""; document.getElementById("exNotes").value = x.notes || "";
+        document.getElementById("exFormTitle").textContent = "Edit expense";
+        document.getElementById("exSaveBtn").textContent = "Save changes";
+        document.getElementById("exCancelBtn").hidden = false;
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else if (del) {
+        const x = expenses.find((r) => String(r.id) === del);
+        if (!x || !confirm(`Delete this expense?\n\n${String(x.spent_on).slice(0, 10)}  ${x.category}  ${exMoney(x.amount)}${x.description ? "\n" + x.description : ""}\n\nThis can't be undone.`)) return;
+        const res = await supabaseClient.from("expenses").delete().eq("id", del);
+        if (res.error) { alert(`Couldn't delete it: ${res.error.message}`); return; }
+        await loadExpenses();
+        notify("DONE: expense deleted.");
+      }
+    });
+    ["exPeriod", "exFrom", "exTo"].forEach((id) => document.getElementById(id).addEventListener("change", renderExpenses));
+
+    function exFileLabel(range) { return range.label.replace(/[^A-Za-z0-9-]+/g, " ").trim(); }
+    function exportExpensesXlsx() {
+      const range = exRange(), t = exTotals(range);
+      if (!t.rows.length) { alert("There are no expenses in this period to download."); return; }
+      const cur = "$#,##0.00";
+      const wb = XLSX.utils.book_new();
+      const cats = exGroup(t.rows, (r) => r.category).sort((a, b) => b.amount - a.amount);
+      const months = exGroup(t.rows, (r) => r.date.slice(0, 7)).sort((a, b) => a.key.localeCompare(b.key));
+      const summary = [["Vintage Play Collectables - expenses report"], ["Period", range.label], ["Created", new Date().toLocaleDateString("en-CA")], ["Amounts are in Canadian dollars. Every expense is listed on the 'Expenses detail' tab with its date."], [],
+        ["Business expenses", t.business], ["Stock purchases logged (not taken off again, see note)", t.purchases], ["All expenses logged", t.total], [],
+        ["Item sales", t.revenue], ["Shipping collected", t.ship], ["Cost of items sold", t.cost], ["Profit after expenses", t.net],
+        ["Note: stock purchases are already covered by the cost of items sold. Sales tax collected by a marketplace is not counted. Confirm with your accountant or the CRA."], [],
+        ["By category", "Entries", "Total"], ...cats.map((g) => [g.key, g.count, g.amount]), ["Total", t.rows.length, t.total], [],
+        ["By month", "Entries", "Total"], ...months.map((g) => [exMonthLabel(g.key), g.count, g.amount])];
+      const ws = XLSX.utils.aoa_to_sheet(summary);
+      ws["!cols"] = [{ wch: 54 }, { wch: 14 }, { wch: 14 }];
+      [5, 6, 7, 9, 10, 11, 12].forEach((r) => { const cell = ws[XLSX.utils.encode_cell({ r, c: 1 })]; if (cell) cell.z = cur; });
+      summary.forEach((row, r) => { const cell = ws[XLSX.utils.encode_cell({ r, c: 2 })]; if (cell && typeof cell.v === "number") cell.z = cur; });
+      XLSX.utils.book_append_sheet(wb, ws, "Summary");
+      const detail = [["Date", "Category", "Paid to", "What it was for", "Amount", "Receipt or reference"], ...t.rows.map((r) => [r.date, r.category, r.vendor, r.description, r.amount, r.notes]), ["TOTAL", "", "", "", t.total, ""]];
+      const wsD = XLSX.utils.aoa_to_sheet(detail);
+      wsD["!cols"] = [{ wch: 12 }, { wch: 30 }, { wch: 22 }, { wch: 50 }, { wch: 12 }, { wch: 30 }];
+      for (let r = 1; r < detail.length; r++) { const cell = wsD[XLSX.utils.encode_cell({ r, c: 4 })]; if (cell && typeof cell.v === "number") cell.z = cur; }
+      XLSX.utils.book_append_sheet(wb, wsD, "Expenses detail");
+      XLSX.writeFile(wb, `Vintage Play Expenses ${exFileLabel(range)} (${exToday()}).xlsx`);
+    }
+    function exportExpensesCsv() {
+      const range = exRange(), t = exTotals(range);
+      if (!t.rows.length) { alert("There are no expenses in this period to download."); return; }
+      const q = (v) => `"${String(v === null || v === undefined ? "" : v).replace(/"/g, '""')}"`;
+      const lines = [["Date", "Category", "Paid to", "What it was for", "Amount (CAD)", "Receipt or reference"].map(q).join(","),
+        ...t.rows.map((r) => [r.date, r.category, r.vendor, r.description, r.amount.toFixed(2), r.notes].map(q).join(",")),
+        ["TOTAL", "", "", "", t.total.toFixed(2), ""].map(q).join(",")];
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+      link.download = `Vintage Play Expenses ${exFileLabel(range)} (${exToday()}).csv`;
+      document.body.appendChild(link); link.click(); link.remove();
+    }
+    function printExpenses() {
+      const range = exRange(), t = exTotals(range);
+      if (!t.rows.length) { alert("There are no expenses in this period to print."); return; }
+      const cats = exGroup(t.rows, (r) => r.category).sort((a, b) => b.amount - a.amount);
+      const months = exGroup(t.rows, (r) => r.date.slice(0, 7)).sort((a, b) => a.key.localeCompare(b.key));
+      const tbl = (head, rows) => `<table><tr>${head.map((h, i) => `<th${i === head.length - 1 && head.length > 2 ? ' class="r"' : ""}>${h}</th>`).join("")}</tr>${rows}</table>`;
+      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Expenses ${escapeHtml(range.label)}</title><style>
+        body{font-family:Arial,Helvetica,sans-serif;color:#2e2118;margin:0;padding:0.5in;font-size:11pt}
+        h1{font-size:18pt;margin:0 0 0.05in} h2{font-size:13pt;margin:0.25in 0 0.06in;border-bottom:2px solid #241a12;padding-bottom:2px} .sub{color:#6b5a48;font-size:10pt}
+        table{width:100%;border-collapse:collapse} th{text-align:left;font-size:9.5pt;background:#efe7d8;padding:0.05in} td{border-bottom:1px solid #ddd2c2;padding:0.05in;vertical-align:top;font-size:10pt} .r,td.r{text-align:right} tr{break-inside:avoid}
+        .tot td{font-weight:bold;border-top:2px solid #241a12} .meta{font-size:8.5pt;color:#6b5a48} .note{font-size:9pt;color:#6b5a48;margin-top:0.1in}
+        .bar{margin-bottom:0.2in} button{font:bold 12pt Arial;padding:0.08in 0.2in;background:#2f7d78;color:#fff;border:0;border-radius:5px;cursor:pointer}
+        @media print{.bar{display:none} body{padding:0.3in}}</style></head><body>
+        <div class="bar"><button onclick="window.print()">Print or save as PDF</button></div>
+        <h1>Vintage Play Collectables - expenses</h1><div class="sub">${escapeHtml(range.label)} &middot; printed ${new Date().toLocaleDateString("en-CA")} &middot; Canadian dollars</div>
+        <h2>Summary</h2>
+        ${tbl(["", "Amount"], `<tr><td>Business expenses</td><td class="r">${exMoney(t.business)}</td></tr><tr><td>Stock purchases logged (covered by the cost of items sold)</td><td class="r">${exMoney(t.purchases)}</td></tr><tr class="tot"><td>All expenses logged</td><td class="r">${exMoney(t.total)}</td></tr><tr><td>Item sales</td><td class="r">${exMoney(t.revenue)}</td></tr><tr><td>Shipping collected</td><td class="r">${exMoney(t.ship)}</td></tr><tr><td>Cost of items sold</td><td class="r">${exMoney(t.cost)}</td></tr><tr class="tot"><td>Profit after expenses</td><td class="r">${exMoney(t.net)}</td></tr>`)}
+        <div class="note">Profit after expenses = item sales + shipping collected - cost of items sold - business expenses. Sales tax collected by a marketplace is not counted. Confirm with your accountant or the CRA.</div>
+        <h2>By category</h2>${tbl(["Category", "Entries", "Total"], cats.map((g) => `<tr><td>${escapeHtml(g.key)}</td><td>${g.count}</td><td class="r">${exMoney(g.amount)}</td></tr>`).join("") + `<tr class="tot"><td>Total</td><td>${t.rows.length}</td><td class="r">${exMoney(t.total)}</td></tr>`)}
+        <h2>By month</h2>${tbl(["Month", "Entries", "Total"], months.map((g) => `<tr><td>${escapeHtml(exMonthLabel(g.key))}</td><td>${g.count}</td><td class="r">${exMoney(g.amount)}</td></tr>`).join(""))}
+        <h2>Every expense</h2>${tbl(["Date", "Category", "Paid to", "What for", "Amount"], t.rows.map((r) => `<tr><td>${r.date}</td><td>${escapeHtml(r.category)}</td><td>${escapeHtml(r.vendor)}</td><td>${escapeHtml(r.description)}${r.notes ? `<div class="meta">${escapeHtml(r.notes)}</div>` : ""}</td><td class="r">${exMoney(r.amount)}</td></tr>`).join("") + `<tr class="tot"><td colspan="4">Total</td><td class="r">${exMoney(t.total)}</td></tr>`)}
+        </body></html>`;
+      const w = window.open("", "_blank");
+      if (!w) { alert("The report was blocked as a pop-up. Allow pop-ups for this page and try again."); return; }
+      w.document.write(html);
+      w.document.close();
+    }
+    document.getElementById("exXlsxBtn").addEventListener("click", exportExpensesXlsx);
+    document.getElementById("exCsvBtn").addEventListener("click", exportExpensesCsv);
+    document.getElementById("exPrintBtn").addEventListener("click", printExpenses);
+
     async function loadOrders() {
       const { data, error } = await supabaseClient
         .from("orders")
@@ -1729,16 +1992,20 @@
     }
 
     // Records each planned line as a sale (one sales row) and takes the quantity out of stock; the last unit marks the listing sold.
-    async function applyPlan(plan, channel, who, soldAt) {
+    async function applyPlan(plan, channel, who, soldAt, extras) {
       const done = [];
+      let firstLine = true;
       for (const x of plan) {
         const saleRow = {
           item_id: x.item.id, title: x.item.title, category: x.item.category, quantity: x.qty,
           price_each: x.price, cost_basis_each: x.cost !== undefined ? x.cost : saleCost(x.item), channel,
         };
         if (soldAt) saleRow.sold_at = soldAt;
+        if (firstLine && extras && extras.ship > 0) saleRow.shipping_charged = extras.ship;
+        firstLine = false;
         const { error: saleError } = await insertSale(saleRow, who);
         if (saleError) {
+          if (/shipping_charged/i.test(saleError.message)) { alert("The sale was NOT recorded, because the shipping column is not set up yet. Run expenses_setup.sql in the Supabase SQL Editor once, then record it again (or leave the shipping box blank)."); return { ok: false, done }; }
           alert(`Couldn't record the sale of "${x.item.title}": ${saleError.message}\n\n` + (done.length ? `Already recorded before the error (do NOT redo these): ${done.join(", ")}` : "Nothing was changed."));
           return { ok: false, done };
         }
@@ -1751,7 +2018,16 @@
         }
         done.push(x.item.title);
       }
-      return { ok: true, done };
+      let expenseError = "";
+      if (extras && (extras.fee > 0 || extras.label > 0)) {
+        const what = plan.map((x) => x.item.title).join("; ").slice(0, 160);
+        const rows = [];
+        if (extras.fee > 0) rows.push({ spent_on: extras.date, category: "Marketplace fees", vendor: channel, description: `Fee on the sale of ${what}`, amount: extras.fee });
+        if (extras.label > 0) rows.push({ spent_on: extras.date, category: "Shipping labels and postage", vendor: channel, description: `Label for the sale of ${what}`, amount: extras.label });
+        const er = await supabaseClient.from("expenses").insert(rows);
+        if (er.error) { expenseError = er.error.message; alert(`The sale is recorded, but the fee and label could not be saved as expenses: ${er.error.message}\n\nRun expenses_setup.sql in the Supabase SQL Editor once, then add them on the Expenses tab.`); }
+      }
+      return { ok: true, done, expenseError };
     }
 
     // Printable pick list: every item on the given orders, grouped by the box it is in (items.tote), A-Z inside each box,
@@ -1971,6 +2247,8 @@
       const contact = document.getElementById("osContact").value.trim();
       const channel = document.getElementById("osChannel").value;
       const plan = osLines.map((l) => ({ item: l.item, qty: Math.min(l.qty, Number(l.item.quantity)), price: l.price, cost: l.cost }));
+      const num = (id) => { const v = parseFloat(document.getElementById(id).value); return Number.isFinite(v) && v > 0 ? v : 0; };
+      const extras = { ship: num("osShip"), fee: num("osFee"), label: num("osLabelCost"), date: document.getElementById("osDate").value || new Date().toISOString().slice(0, 10) };
       // Re-read each item from the database first: the list on screen may be old (a sale made on another page or tab).
       for (const x of plan) {
         const fresh = await freshStock(x.item.id);
@@ -1987,14 +2265,16 @@
       const total = plan.reduce((t, x) => t + x.qty * x.price, 0);
       const msg = `Record this sale via ${channel}${name || contact ? ` for ${name || contact}` : ""}${dateVal ? ` on ${dateVal}` : ""}?\n\n` +
         plan.map((x) => `${x.qty} x ${x.item.title} @ $${x.price.toFixed(2)} (cost $${x.cost.toFixed(2)} each)` + (Number(x.item.quantity) - x.qty > 0 ? ` (${Number(x.item.quantity) - x.qty} stay in stock)` : " (listing marked sold)")).join("\n") +
-        `\n\nTotal $${total.toFixed(2)}`;
+        `\n\nTotal $${total.toFixed(2)}` + (extras.ship || extras.fee || extras.label ? `\n\nAlso saved: shipping paid by buyer $${extras.ship.toFixed(2)}, marketplace fee $${extras.fee.toFixed(2)}, label cost $${extras.label.toFixed(2)} (the fee and label go to the Expenses tab).` : "");
       if (!confirm(msg)) return;
-      const res = await applyPlan(plan, channel, { name, contact }, soldAt);
+      const res = await applyPlan(plan, channel, { name, contact }, soldAt, extras);
       await loadSales();
       await loadItems();
       if (!res.ok) return;
       notify("DONE: sale recorded: " + plan.map((x) => `${x.qty} x ${x.item.title} @ $${x.price.toFixed(2)}`).join("; ") + ` via ${channel}.` + (plan.every((x) => Number(x.item.quantity) - x.qty <= 0) ? " Taken out of inventory (marked sold)." : " Stock updated."));
       osLines = []; osRender();
+      ["osShip", "osFee", "osLabelCost"].forEach((id) => { document.getElementById(id).value = ""; });
+      if (typeof loadExpenses === "function" && (extras.fee || extras.label)) loadExpenses();
       document.getElementById("osName").value = ""; document.getElementById("osContact").value = ""; document.getElementById("osDate").value = new Date().toISOString().slice(0, 10);
       document.getElementById("offlineSaleBox").open = false;
     }
