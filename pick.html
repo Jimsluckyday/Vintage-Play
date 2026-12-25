@@ -103,6 +103,11 @@
         <textarea id="caption" aria-label="Caption"></textarea>
         <label class="chk"><input type="checkbox" id="priceChk" /> Put the price in the caption</label>
         <div class="row" style="margin-top:0.5rem;"><button type="button" id="blurbBtn">Another blurb</button><button type="button" id="copyBtn">Copy caption</button></div>
+        <div id="lastBox" hidden style="margin-top:0.9rem;">
+          <h2 id="lastTitle" style="font-size:0.95rem;">Last caption you worked on</h2>
+          <textarea id="lastCaption" aria-label="Last caption" readonly></textarea>
+          <div class="row" style="margin-top:0.5rem;"><button type="button" id="lastCopyBtn">Copy this one</button></div>
+        </div>
       </div>
 
       <div>
@@ -356,8 +361,10 @@
     $("copyBtn").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("caption").value); $("status").textContent = "Caption copied."; } catch (e) { $("caption").select(); $("status").textContent = "Press Ctrl+C to copy."; } });
     $("postedBtn").addEventListener("click", () => { if (!cur) return; const p = posted(); p.add(cur.id); store.set("vpPosted", [...p]); $("status").textContent = "Marked as posted. It won't come up again."; mode === "newest" ? pickNewest() : pickRandom(); });
     $("resetBtn").addEventListener("click", () => { if (confirm("Forget everything you marked as posted? Those items can come up again.")) { store.set("vpPosted", []); mode === "newest" ? pickNewest() : pickRandom(); } });
+    function rememberCaption() { if (!cur) return; store.set("vpLast", { title: displayTitle(cur), caption: $("caption").value, at: Date.now() }); }
+    $("caption").addEventListener("input", rememberCaption);
     $("dlBtn").addEventListener("click", async () => {
-      if (!cur) return; $("status").textContent = "Building the picture..."; await render();
+      if (!cur) return; rememberCaption(); $("status").textContent = "Building the picture..."; await render();
       try {
         cv.toBlob((b) => {
           if (!b) { $("status").textContent = "Couldn't save the picture. Open this page from vintageplay.ca/pick and try again."; return; }
@@ -380,6 +387,12 @@
       const cats = [...new Set(all.map((i) => i.category))].sort((a, b) => (CAT_LABEL[a] || a).localeCompare(CAT_LABEL[b] || b));
       cats.forEach((c) => { const o = document.createElement("option"); o.value = c; o.textContent = CAT_LABEL[c] || c; $("catSel").appendChild(o); });
       $("hint").textContent = all.length + " items with photos to pick from.";
+      const last = store.get("vpLast", null);
+      if (last && last.caption) {
+        $("lastTitle").textContent = "Last caption you worked on: " + last.title;
+        $("lastCaption").value = last.caption; $("lastBox").hidden = false;
+        $("lastCopyBtn").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("lastCaption").value); $("status").textContent = "Last caption copied."; } catch (e) { $("lastCaption").select(); $("status").textContent = "Press Ctrl+C to copy."; } });
+      }
       pickRandom();
     })();
   </script>
