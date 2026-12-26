@@ -283,12 +283,16 @@
       notify(`DONE: "${item.title}" is back on sale.`);
     } else {
       if (item.on_hold_at) { alert("This item is already on hold."); return; }
-      if (!confirm(`Put "${item.title}" on hold for the meet-up?\n\nIt disappears from the shop right away but stays in your inventory (nothing is recorded as sold) until you click Sold after you've been paid.`)) return;
+      const ans = prompt(`Put "${item.title}" on hold for the meet-up?\n\nIt disappears from the shop right away but stays in your inventory (nothing is recorded as sold) until you click Sold after you've been paid.\n\nHold it for how many days? (1 to 30, 2 is usual.) Cancel stops here.`, "2");
+      if (ans === null) return;
+      const days = Math.min(30, parseInt(ans, 10) >= 1 ? parseInt(ans, 10) : 2);
+      const dd = new Date(); dd.setDate(dd.getDate() + days);
+      const until = `${dd.getFullYear()}-${String(dd.getMonth() + 1).padStart(2, "0")}-${String(dd.getDate()).padStart(2, "0")}`;
       const who = $("fName").value.trim() || $("fContact").value.trim() || "buyer";
-      const note = `[[MEETUP-HOLD for ${who.replace(/[\]\[]/g, "")}, receipt ${$("fNo").value}, ${$("fDate").value}: sold in principle, waiting for the meet-up and the cash]]`;
+      const note = `[[MEETUP-HOLD for ${who.replace(/[\]\[]/g, "")}, receipt ${$("fNo").value}, ${$("fDate").value}: sold in principle, waiting for the meet-up and the cash; HOLD-UNTIL ${until}]]`;
       const r = await supabaseClient.from("items").update({ on_hold_at: new Date().toISOString(), internal_notes: `${item.internal_notes ? item.internal_notes.trim() + " " : ""}${note}` }).eq("id", item.id);
       if (r.error) { alert("Couldn't update: " + r.error.message); return; }
-      notify(`DONE: "${item.title}" is on hold for the meet-up. It is off the shop but still in your inventory (not recorded as sold).`);
+      notify(`DONE: "${item.title}" is on hold for the meet-up until ${until}. It is off the shop but still in your inventory (not recorded as sold). Admin > Orders shows it under Held for buyers.`);
     }
     await freshItem(row);
   }

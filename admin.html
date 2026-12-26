@@ -54,7 +54,7 @@
     <nav class="admin-tabs" id="adminTabs" role="tablist" aria-label="Admin sections">
       <button type="button" class="admin-tab" role="tab" data-tab-btn="inventory">Inventory <span class="tab-n" id="tabItemN"></span></button>
       <button type="button" class="admin-tab" role="tab" data-tab-btn="item">Add / Edit Item</button>
-      <button type="button" class="admin-tab" role="tab" data-tab-btn="orders">Orders <span class="tab-n" id="tabOrderN"></span> <span class="tab-n" id="tabOfferN" style="color:#8a5a00;font-weight:700;"></span></button>
+      <button type="button" class="admin-tab" role="tab" data-tab-btn="orders">Orders <span class="tab-n" id="tabOrderN"></span> <span class="tab-n" id="tabOfferN" style="color:#8a5a00;font-weight:700;"></span> <span class="tab-n" id="tabHoldN" style="color:#1f5f8b;font-weight:700;"></span></button>
       <button type="button" class="admin-tab" role="tab" data-tab-btn="promos">Sales &amp; Coupons</button>
       <button type="button" class="admin-tab" role="tab" data-tab-btn="reports">Reports</button>
       <button type="button" class="admin-tab" role="tab" data-tab-btn="expenses">Expenses</button>
@@ -156,8 +156,15 @@
     </div>
 
     <div class="section" data-tab="orders">
+      <h2>Held for buyers (<span id="holdCount">0</span>)</h2>
+      <p class="hint">Items taken off the shop for a buyer who agreed to buy (an accepted offer, or a meet-up hold from the receipt page). Nothing releases by itself: when a hold is past its date it turns red, and you release it, extend it, or record the sale. Holds that are only waiting for photos, repair or a check are not counted here (see Inventory).</p>
+      <p class="hint" id="holdSummary" style="font-weight:700;"></p>
+      <div id="holdList"></div>
+    </div>
+
+    <div class="section" data-tab="orders">
       <h2>Offers (<span id="offerCount">0</span> waiting)</h2>
-      <p class="hint">Offers buyers send with the &ldquo;Make an offer&rdquo; button on an item, or on their whole cart (a lot offer, shown with every item listed). The shop already turns away anything under about 70% of the price (75% from $10, 80% from $100 up, rounded to a round number; a lot is judged on its combined price), so every offer here is one you could say yes to. <strong>Nothing is accepted automatically.</strong> You also get an email for each one. Accept puts the item on hold for that buyer (off the shop, still in inventory, not recorded as sold); when you have been paid, use Sell (Offline) at the agreed price. We don't email the buyer for you: use the Reply link or contact them yourself. Turn offers off for a single item with the &ldquo;Don't take offers&rdquo; box on its edit form.</p>
+      <p class="hint">Offers buyers send with the &ldquo;Make an offer&rdquo; button on an item, or on their whole cart (a lot offer, shown with every item listed). The shop already turns away anything under about 70% of the price (75% from $10, 80% from $100 up, rounded to a round number; a lot is judged on its combined price), so every offer here is one you could say yes to. <strong>Nothing is accepted automatically.</strong> You also get an email for each one. Accept asks how many days to hold the item for that buyer (off the shop, still in inventory, not recorded as sold; it shows in the &ldquo;Held for buyers&rdquo; list above with its release date); when you have been paid, use Sell (Offline) at the agreed price. We don't email the buyer for you: use the Reply link or contact them yourself. Turn offers off for a single item with the &ldquo;Don't take offers&rdquo; box on its edit form.</p>
       <div id="offerList"></div>
     </div>
 
@@ -2536,6 +2543,90 @@
     }
 
 
+
+    // ---- Holds for buyers: which items are held for someone, and when each one is due to be released ----
+    const localDateStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const addDaysStr = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return localDateStr(d); };
+    const dayGap = (a, b) => Math.round((Date.parse(`${a}T00:00:00`) - Date.parse(`${b}T00:00:00`)) / 86400000);
+    const prettyDate = (ymd) => new Date(`${ymd}T00:00:00`).toLocaleDateString("en-CA", { month: "short", day: "numeric" });
+    const holdUntilOf = (item) => { const m = /\[\[MEETUP-HOLD[^\]]*HOLD-UNTIL (\d{4}-\d{2}-\d{2})/.exec(item.internal_notes || ""); return m ? m[1] : null; };
+    const holdWhoOf = (item) => { const m = /\[\[MEETUP-HOLD for ([^(,:\]]+?)\s*(?:[(,:]|\])/.exec(item.internal_notes || ""); return m ? m[1].trim() : ""; };
+    const isBuyerHold = (item) => !!item.on_hold_at && /\[\[MEETUP-HOLD/.test(item.internal_notes || "");
+    function askHoldDays(text) {
+      const r = prompt(`${text}\n\nHold it for how many days? (1 to 30, 2 is usual.) Cancel stops here.`, "2");
+      if (r === null) return null;
+      let n = parseInt(r, 10);
+      if (!(n >= 1)) n = 2;
+      return Math.min(30, n);
+    }
+    function renderHolds() {
+      const listEl = document.getElementById("holdList");
+      if (!listEl) return;
+      const today = localDateStr(new Date());
+      const held = items.filter(isBuyerHold).map((i) => ({ i, until: holdUntilOf(i), who: holdWhoOf(i) }));
+      held.forEach((h) => { h.left = h.until ? dayGap(h.until, today) : null; });
+      held.sort((a, b) => (a.left === null ? 9999 : a.left) - (b.left === null ? 9999 : b.left));
+      const overdue = held.filter((h) => h.left !== null && h.left < 0).length;
+      const noDate = held.filter((h) => h.left === null).length;
+      const other = items.filter((i) => i.on_hold_at && !isBuyerHold(i)).length;
+      document.getElementById("holdCount").textContent = held.length;
+      const tab = document.getElementById("tabHoldN");
+      if (tab) tab.textContent = held.length ? `${held.length} held${overdue ? ` (${overdue} overdue)` : ""}` : "";
+      const next = held.find((h) => h.left !== null && h.left >= 0);
+      document.getElementById("holdSummary").textContent = held.length
+        ? `${held.length} item${held.length === 1 ? "" : "s"} held for buyers` +
+          (overdue ? `, ${overdue} PAST its release date` : "") +
+          (next ? `. Next due: ${prettyDate(next.until)}${next.left === 0 ? " (today)" : next.left === 1 ? " (tomorrow)" : ""}` : "") +
+          (noDate ? `. ${noDate} with no release date set` : "") + "."
+        : `Nothing is held for a buyer right now. (${other} other item${other === 1 ? " is" : "s are"} held for photos, repair or checks.)`;
+      if (!held.length) { listEl.innerHTML = ""; return; }
+      listEl.innerHTML = held.map(({ i, until, who, left }) => {
+        const status = until === null ? `<span class="hint" style="margin:0;">no release date set</span>`
+          : left < 0 ? `<strong style="color:#b3261e;">PAST DUE by ${-left} day${left === -1 ? "" : "s"} (was ${prettyDate(until)})</strong>`
+          : left === 0 ? `<strong style="color:#8a5a00;">due back today (${prettyDate(until)})</strong>`
+          : `releases ${prettyDate(until)} (${left} day${left === 1 ? "" : "s"} left)`;
+        return `<div class="order-card" style="border:1px solid ${until !== null && left < 0 ? "#e0a29d" : "#c9d6e0"};border-radius:6px;padding:0.5rem 0.8rem;margin:0.4rem 0;">
+          <div><strong>${escapeHtml(i.title)}</strong>${Number(i.quantity) > 1 ? ` &times;${Number(i.quantity)}` : ""} &nbsp; <span class="hint" style="margin:0;">${who ? `for ${escapeHtml(who)}` : "buyer not named"}</span></div>
+          <div>${status}</div>
+          <div class="btn-row" style="margin-top:0.35rem;">
+            <button type="button" class="btn" style="margin-top:0;padding:0.25rem 0.6rem;font-size:0.8rem;" data-hold-act="sell" data-id="${i.id}">Sell (Offline)</button>
+            <button type="button" class="btn secondary" style="margin-top:0;padding:0.25rem 0.6rem;font-size:0.8rem;" data-hold-act="extend" data-id="${i.id}">Extend</button>
+            <button type="button" class="btn secondary" style="margin-top:0;padding:0.25rem 0.6rem;font-size:0.8rem;" data-hold-act="release" data-id="${i.id}">Release (put back on sale)</button>
+          </div>
+        </div>`;
+      }).join("");
+    }
+    document.getElementById("holdList").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-hold-act]");
+      if (!btn || btn.disabled) return;
+      const id = btn.dataset.id;
+      const item = items.find((i) => i.id === id);
+      if (!item) return;
+      const act = btn.dataset.holdAct;
+      if (act === "sell") { sellItem(id); return; }
+      if (act === "release") {
+        if (!confirm(`Put "${item.title}" back on sale? The buyer will no longer be held an item.`)) return;
+        btn.disabled = true;
+        await toggleFlag(id, "on_hold_at");
+        notify(`DONE: "${item.title}" is back on sale.`);
+        return;
+      }
+      if (act === "extend") {
+        const days = askHoldDays(`Extend the hold on "${item.title}" for ${holdWhoOf(item) || "the buyer"}.`);
+        if (days === null) return;
+        btn.disabled = true;
+        const until = addDaysStr(days);
+        const notes = item.internal_notes || "";
+        const next = /HOLD-UNTIL \d{4}-\d{2}-\d{2}/.test(notes)
+          ? notes.replace(/HOLD-UNTIL \d{4}-\d{2}-\d{2}/, `HOLD-UNTIL ${until}`)
+          : notes.replace(/(\[\[MEETUP-HOLD[^\]]*?)\]\]/, `$1; HOLD-UNTIL ${until}]]`);
+        const { error } = await supabaseClient.from("items").update({ internal_notes: next }).eq("id", id);
+        if (error) { notify(`NOT DONE: ${error.message}`, true); btn.disabled = false; return; }
+        notify(`DONE: "${item.title}" is held until ${prettyDate(until)}.`);
+        await loadItems();
+      }
+    });
+
     // ---- Offers (the shop's "Make an offer" button; set up by offers_setup_2026-12-25.sql) ----
     // admin money() returns HTML; messages, confirm boxes and notes need plain text.
     const plainMoney = (n) => `$${Number(n || 0).toFixed(2)}`;
@@ -2649,17 +2740,19 @@
             return { l, cents };
           });
           const summary = shares.map(({ l, cents }) => `${l.qty}x ${l.title}: ${plainMoney(cents / 100)}`).join("\n");
-          if (!confirm(`Accept ${plainMoney(o.amount)} for the whole lot from ${o.customer_name}?\n\n${summary}\n\nThis puts all ${o.lot_items.length} listings on hold for them (off the shop, still in your inventory, NOT recorded as sold). Contact them to arrange payment: ${o.customer_contact}`)) return;
+          const days = askHoldDays(`Accept ${plainMoney(o.amount)} for the whole lot from ${o.customer_name}?\n\n${summary}\n\nThis puts all ${o.lot_items.length} listings on hold for them (off the shop, still in your inventory, NOT recorded as sold). Contact them to arrange payment: ${o.customer_contact}`);
+          if (days === null) return;
+          const until = addDaysStr(days);
           const clean = (t) => String(t || "").replace(/[\]\[]/g, "");
           for (const { l, cents } of shares) {
             const r = byId.get(l.id);
-            const marker = `[[MEETUP-HOLD for ${clean(o.customer_name)} (lot offer accepted at ${plainMoney(o.amount)} for ${o.lot_items.length} listings, ${new Date().toISOString().slice(0, 10)}): this item's share ${plainMoney(cents / 100)} for ${l.qty} ${Number(l.qty) === 1 ? "copy" : "copies"}, waiting for payment or the meet-up]]`;
+            const marker = `[[MEETUP-HOLD for ${clean(o.customer_name)} (lot offer accepted at ${plainMoney(o.amount)} for ${o.lot_items.length} listings, ${new Date().toISOString().slice(0, 10)}): this item's share ${plainMoney(cents / 100)} for ${l.qty} ${Number(l.qty) === 1 ? "copy" : "copies"}, waiting for payment or the meet-up; HOLD-UNTIL ${until}]]`;
             const upd = await supabaseClient.from("items").update({ on_hold_at: new Date().toISOString(), internal_notes: `${r.internal_notes ? r.internal_notes + " " : ""}${marker}` }).eq("id", l.id);
             if (upd.error) throw upd.error;
           }
           const { error } = await supabaseClient.from("offers").update({ status: "accepted", responded_at: new Date().toISOString() }).eq("id", o.id);
           if (error) throw error;
-          notify(`DONE: accepted ${plainMoney(o.amount)} for the lot. All ${o.lot_items.length} listings are on hold for ${o.customer_name}. Contact them (${o.customer_contact}). When they have paid, record each item with Sell (Offline) at its share (written in each item's note): ${shares.map(({ l, cents }) => plainMoney(cents / 100)).join(", ")}.`);
+          notify(`DONE: accepted ${plainMoney(o.amount)} for the lot. All ${o.lot_items.length} listings are on hold for ${o.customer_name} until ${prettyDate(until)}. Contact them (${o.customer_contact}). When they have paid, record each item with Sell (Offline) at its share (written in each item's note): ${shares.map(({ l, cents }) => plainMoney(cents / 100)).join(", ")}.`);
           loadItems();
         } else if (act === "accept") {
           // Re-read the item first: it may have sold, or been held for someone else, since this page loaded.
@@ -2668,14 +2761,16 @@
           if (fresh.error || !it) throw new Error("Couldn't find that item any more.");
           if (it.status !== "available" || Number(it.quantity) < 1) { notify(`NOT DONE: "${it.title}" is sold or out of stock. Decline this offer instead.`, true); return; }
           if (it.on_hold_at) { notify(`NOT DONE: "${it.title}" is already on hold (for someone else, or being checked). Release that hold first, or decline this offer.`, true); return; }
-          if (!confirm(`Accept ${plainMoney(o.amount)} for "${it.title}" from ${o.customer_name}?\n\nThis puts the item on hold for them (off the shop, still in your inventory, NOT recorded as sold). Contact them to arrange payment: ${o.customer_contact}`)) return;
+          const days = askHoldDays(`Accept ${plainMoney(o.amount)} for "${it.title}" from ${o.customer_name}?\n\nThis puts the item on hold for them (off the shop, still in your inventory, NOT recorded as sold). Contact them to arrange payment: ${o.customer_contact}`);
+          if (days === null) return;
+          const until = addDaysStr(days);
           const clean = (t) => String(t || "").replace(/[\]\[]/g, "");
-          const marker = `[[MEETUP-HOLD for ${clean(o.customer_name)} (offer accepted at ${plainMoney(o.amount)}, ${new Date().toISOString().slice(0, 10)}): sold in principle at the agreed price, waiting for payment or the meet-up]]`;
+          const marker = `[[MEETUP-HOLD for ${clean(o.customer_name)} (offer accepted at ${plainMoney(o.amount)}, ${new Date().toISOString().slice(0, 10)}): sold in principle at the agreed price, waiting for payment or the meet-up; HOLD-UNTIL ${until}]]`;
           const upd = await supabaseClient.from("items").update({ on_hold_at: new Date().toISOString(), internal_notes: `${it.internal_notes ? it.internal_notes + " " : ""}${marker}` }).eq("id", it.id);
           if (upd.error) throw upd.error;
           const { error } = await supabaseClient.from("offers").update({ status: "accepted", responded_at: new Date().toISOString() }).eq("id", o.id);
           if (error) throw error;
-          notify(`DONE: accepted ${plainMoney(o.amount)} for "${it.title}". It is on hold for ${o.customer_name}. Contact them (${o.customer_contact}); when they have paid, record it with Sell (Offline) at ${plainMoney(o.amount)}.`);
+          notify(`DONE: accepted ${plainMoney(o.amount)} for "${it.title}". It is on hold for ${o.customer_name} until ${prettyDate(until)}. Contact them (${o.customer_contact}); when they have paid, record it with Sell (Offline) at ${plainMoney(o.amount)}.`);
           loadItems();
         }
         await loadOffers();
@@ -2786,7 +2881,8 @@
       const cond = item.condition_notes || "";
       const both = `${notes} ${cond}`;
       if (/\[\[MEETUP-HOLD/.test(notes)) {
-        return { badge: "SOLD - WAITING FOR MEET-UP", text: "Held for a meet-up: sold in principle, not paid yet. Use Sell when the cash is in your hands, or Release Hold to put it back on sale." };
+        const until = holdUntilOf(item);
+        return { badge: "SOLD - WAITING FOR MEET-UP", text: `Held for a meet-up: sold in principle, not paid yet. ${until ? `Release date: ${prettyDate(until)}. ` : "No release date set. "}Use Sell when the cash is in your hands, or Release Hold to put it back on sale.` };
       }
       if (isRepair(item)) {
         return {
@@ -2997,6 +3093,7 @@
       offersColumnExists = items.length > 0 && Object.prototype.hasOwnProperty.call(items[0], "no_offers");
       document.getElementById("noOffersField").hidden = !offersColumnExists;
       if (typeof renderOffers === "function") renderOffers();
+      if (typeof renderHolds === "function") renderHolds();
       toteColumnExists = items.length > 0 && Object.prototype.hasOwnProperty.call(items[0], "tote");
       document.getElementById("toteField").hidden = !toteColumnExists;
       const filter = document.getElementById("inventoryToteFilter");
