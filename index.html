@@ -147,7 +147,7 @@
   </header>
 
   <div class="sale-banner" id="saleBanner" hidden></div>
-  <p class="online-note">We're <strong>online only for now</strong>. Shop any time, with shipping across Canada and local pickup by arrangement. <span class="online-follow" id="topFollow" hidden>Follow us: <span id="topFollowLinks"></span></span></p>
+  <p class="online-note">We're <strong>online only for now</strong>. Shop any time, with shipping across Canada and local pickup by arrangement. <span id="offerNote" hidden>We welcome offers: just tap <strong>Make an offer</strong> on any item.</span> <span class="online-follow" id="topFollow" hidden>Follow us: <span id="topFollowLinks"></span></span></p>
 
   <main>
     <div class="filters" id="filters"></div>
@@ -248,7 +248,7 @@
         <button type="button" class="btn-link lb-notes-btn" id="lbNotesBtn" data-notes-toggle="lbConditionNotes" aria-expanded="false" hidden>Condition notes &#9662;</button>
         <p class="lb-condition-notes" id="lbConditionNotes" hidden></p>
         <button type="button" class="btn secondary" id="lbAddCartBtn">Add to Cart</button>
-        <button type="button" class="btn-link" id="lbOfferBtn" hidden style="margin-left:0.75rem;">Make an offer</button>
+        <button type="button" class="btn" id="lbOfferBtn" hidden style="margin-left:0.5rem;">Make an offer</button>
         <div class="lb-offer" id="lbOffer" hidden>
           <h3 style="margin:0.9rem 0 0.2rem;font-size:1rem;">Make an offer</h3>
           <p class="hint" id="lbOfferHint" style="margin:0 0 0.5rem;"></p>
@@ -273,6 +273,7 @@
   <footer>
     <p class="footer-callout">Interested in an item? Message us on Kijiji, Facebook Marketplace, or eBay, or email <a href="mailto:info@vintageplay.ca?subject=Vintage%20Play%20question">info@vintageplay.ca</a>, to arrange purchase and pickup or shipping. We're online only for now.</p>
     <p class="footer-callout">Buying more than one item? We're always happy to work out a bundle deal — just ask!</p>
+    <p class="footer-callout" id="offerFooterNote" hidden>Have a price in mind? Use the <strong>Make an offer</strong> button on any item. We look at every offer personally.</p>
     <p class="footer-follow" id="footerFollow" hidden><strong>Follow us for new finds:</strong> <span id="footerFollowLinks"></span></p>
     <button type="button" class="btn secondary" id="returnsToggleBtnFooter" style="margin-top:0.75rem;">Returns &amp; Warranty</button>
   </footer>
@@ -1480,6 +1481,7 @@
             ${item.quantity > 1 ? `<span class="qty-note">${item.quantity} in stock</span>` : ""}
             <div class="btn-row">
               <button type="button" class="btn secondary" data-add-cart="${item.id}" style="padding:0.35rem 0.7rem;font-size:0.8rem;">Add to Cart</button>
+              ${canOffer(item) ? `<button type="button" class="btn secondary" data-offer="${item.id}" style="padding:0.35rem 0.7rem;font-size:0.8rem;">Make an offer</button>` : ""}
               <button type="button" class="btn-link" data-details="${item.id}">Details</button>
             </div>
           </div>
@@ -1504,6 +1506,7 @@
         <span class="status ${item.status}">${item.status === "available" ? "" : item.status.toUpperCase()}</span>
         <button type="button" class="btn-link" data-details="${item.id}">Details</button>
         <button type="button" class="btn secondary" data-add-cart="${item.id}" style="padding:0.2rem 0.6rem;font-size:0.75rem;margin-top:0;">Add to Cart</button>
+        ${canOffer(item) ? `<button type="button" class="btn secondary" data-offer="${item.id}" style="padding:0.2rem 0.6rem;font-size:0.75rem;margin-top:0;">Make an offer</button>` : ""}
       `;
     }
 
@@ -1988,6 +1991,13 @@
         const item = allItems.find((i) => i.id === e.target.dataset.details);
         if (item) openItemDetails(item);
       }
+      if (e.target.dataset.offer) {
+        const item = allItems.find((i) => i.id === e.target.dataset.offer);
+        if (item) {
+          openItemDetails(item);
+          if (offerItem) showOfferForm(true);
+        }
+      }
       if (e.target.dataset.groupDetails) {
         const variants = allItems.filter((i) => i.variant_group === e.target.dataset.groupDetails);
         if (variants.length) openGroupDetails(variants);
@@ -2029,18 +2039,22 @@
       document.getElementById("lbOfferStatus").textContent = "";
       document.getElementById("lbOfferSend").disabled = false;
     }
-    document.getElementById("lbOfferBtn").addEventListener("click", () => {
+    function showOfferForm(open) {
       if (!offerItem) return;
       const box = document.getElementById("lbOffer");
-      box.hidden = !box.hidden;
-      if (box.hidden) return;
+      box.hidden = !open;
+      if (!open) return;
       document.getElementById("lbOfferHint").textContent =
         "Make us an offer! We look at every one personally and reply by email or phone, usually within a day. Nothing is reserved until we confirm.";
       try {
         document.getElementById("lbOfferName").value = document.getElementById("lbOfferName").value || localStorage.getItem("vpc_offer_name") || "";
         document.getElementById("lbOfferContact").value = document.getElementById("lbOfferContact").value || localStorage.getItem("vpc_offer_contact") || "";
       } catch (e) { /* storage blocked: the fields just stay empty */ }
-      document.getElementById("lbOfferAmount").focus();
+      box.scrollIntoView({ block: "nearest" });
+      document.getElementById("lbOfferAmount").focus({ preventScroll: true });
+    }
+    document.getElementById("lbOfferBtn").addEventListener("click", () => {
+      showOfferForm(document.getElementById("lbOffer").hidden);
     });
     document.getElementById("lbOfferSend").addEventListener("click", async () => {
       const item = offerItem;
@@ -2703,6 +2717,10 @@
       }
       const seenIds = new Set();
       allItems = allData.filter((i) => (seenIds.has(i.id) ? false : (seenIds.add(i.id), true)));
+      // Only tell visitors we take offers once the offers setup SQL has been run (no_offers is then readable).
+      const offersLive = allItems.some((i) => i.no_offers === false);
+      document.getElementById("offerNote").hidden = !offersLive;
+      document.getElementById("offerFooterNote").hidden = !offersLive;
       renderFilters();
       renderGrid();
     }
