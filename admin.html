@@ -1403,7 +1403,7 @@
       const withStatus = thanksCoupons.map((p) => ({ p, st: thanksStatus(p) }));
       const usedOnes = withStatus.filter((x) => x.st.cls === "used");
       const orders = usedOnes.flatMap((x) => x.st.orders);
-      const money = (n) => `$${Number(n || 0).toFixed(2)}`;
+      const money = (n) => fmtMoney(n);
       document.getElementById("thanksSummary").textContent = thanksCoupons.length
         ? `${thanksCoupons.length} made, ${usedOnes.length} used (${Math.round((usedOnes.length / thanksCoupons.length) * 100)}%). Orders that used a coupon: ${money(orders.reduce((s, o) => s + Number(o.total || 0), 0))}, discounts given: ${money(orders.reduce((s, o) => s + Number(o.discount_total || 0), 0))}.`
         : "No thank-you coupons yet.";
@@ -1663,14 +1663,14 @@
       const missing = rows.filter((r) => !r.hasCost).length;
       document.getElementById("reportPeriodNote").textContent = `${label}: ${rows.length} sale${rows.length === 1 ? "" : "s"} recorded.`;
       const stat = (l, v) => `<div class="stat-tile"><div class="stat-value">${v}</div><div class="stat-label">${l}</div></div>`;
-      const usd = (n) => `$${n.toFixed(2)}`;
+      const usd = (n) => fmtMoney(n);
       document.getElementById("reportStatGrid").innerHTML =
         stat("Revenue", usd(revenue)) + stat("Cost of items sold", usd(cost)) + stat("Profit", usd(profit)) +
         stat("Margin", revenue > 0 ? `${((profit / revenue) * 100).toFixed(0)}%` : "-") +
         stat("Units sold", units) + stat("Average sale", rows.length ? usd(revenue / rows.length) : "-") +
         (missing ? stat("Sales costed at the 25% rule", missing) : "");
       const table = (id, head, groups, labelFn) => {
-        const body = groups.map((g) => `<tr><td>${escapeHtml(labelFn(g))}</td><td>${g.qty}</td><td>${money(g.revenue)}</td><td>${money(g.cost)}</td><td>${money(g.revenue - g.cost)}</td></tr>`).join("");
+        const body = groups.map((g) => `<tr><td>${escapeHtml(labelFn(g))}</td><td>${fmtNum(g.qty)}</td><td>${money(g.revenue)}</td><td>${money(g.cost)}</td><td>${money(g.revenue - g.cost)}</td></tr>`).join("");
         const total = `<tr class="summary-total-row"><td>Total</td><td>${units}</td><td>${money(revenue)}</td><td>${money(cost)}</td><td>${money(profit)}</td></tr>`;
         document.getElementById(id).innerHTML = `<tr><th>${head}</th><th>Units</th><th>Revenue</th><th>Cost</th><th>Profit</th></tr>` + (groups.length ? body + total : `<tr><td colspan="5">No sales in this period.</td></tr>`);
       };
@@ -2629,7 +2629,7 @@
 
     // ---- Offers (the shop's "Make an offer" button; set up by offers_setup_2026-12-25.sql) ----
     // admin money() returns HTML; messages, confirm boxes and notes need plain text.
-    const plainMoney = (n) => `$${Number(n || 0).toFixed(2)}`;
+    const plainMoney = (n) => fmtMoney(n);
     let offerRows = [];
     let offersSetupMissing = false;
     function syncOfferTab() {
@@ -3227,15 +3227,15 @@
         </div>
       `;
       document.getElementById("inventoryStatGrid").innerHTML =
-        stat("Rare Finds in stock ($50+)", rareCount) +
-        stat("Listings in stock", inStock.length) +
-        stat("Units in stock", stockQty) +
-        stat("Resale value in stock", `$${stockValue.toFixed(2)}`) +
-        stat("Cost basis in stock", `$${stockCost.toFixed(2)}`) +
-        stat("Est. profit if all sold", `$${stockProfit.toFixed(2)}`) +
-        stat("Units sold to date", soldQty) +
-        stat("Revenue to date", `$${soldValue.toFixed(2)}`) +
-        stat("Profit to date", `$${soldProfit.toFixed(2)}`) +
+        stat("Rare Finds in stock ($50+)", fmtNum(rareCount)) +
+        stat("Listings in stock", fmtNum(inStock.length)) +
+        stat("Units in stock", fmtNum(stockQty)) +
+        stat("Resale value in stock", fmtMoney(stockValue)) +
+        stat("Cost basis in stock", fmtMoney(stockCost)) +
+        stat("Est. profit if all sold", fmtMoney(stockProfit)) +
+        stat("Units sold to date", fmtNum(soldQty)) +
+        stat("Revenue to date", fmtMoney(soldValue)) +
+        stat("Profit to date", fmtMoney(soldProfit)) +
         (missingCostCount > 0 ? stat("Listings missing a cost", missingCostCount) : "");
 
       const byCategory = {};
@@ -3252,10 +3252,10 @@
         ${rows
           .map(
             ([label, v]) =>
-              `<tr><td>${escapeHtml(label)}</td><td>${v.qty}</td><td>${money(v.value)}</td><td>${money(v.cost)}</td><td>${money((v.value - v.cost))}</td></tr>`
+              `<tr><td>${escapeHtml(label)}</td><td>${fmtNum(v.qty)}</td><td>${money(v.value)}</td><td>${money(v.cost)}</td><td>${money((v.value - v.cost))}</td></tr>`
           )
           .join("")}
-        <tr class="summary-total-row"><td>Total</td><td>${stockQty}</td><td>${money(stockValue)}</td><td>${money(stockCost)}</td><td>${money(stockProfit)}</td></tr>
+        <tr class="summary-total-row"><td>Total</td><td>${fmtNum(stockQty)}</td><td>${money(stockValue)}</td><td>${money(stockCost)}</td><td>${money(stockProfit)}</td></tr>
       `;
 
       // Subcategory (brand) breakdown -- e.g. PS1 vs PS3 within Video Games.
@@ -3313,7 +3313,7 @@
         .filter((k) => byKind[k])
         .map(
           (k) =>
-            `<tr style="font-weight:700;background:#fff0c9;"><td>All ${k.toLowerCase()} (every platform)</td><td>${byKind[k].qty}</td><td>${money(byKind[k].value)}</td><td>${money(byKind[k].cost)}</td><td>${money(byKind[k].value - byKind[k].cost)}</td></tr>`
+            `<tr style="font-weight:700;background:#fff0c9;"><td>All ${k.toLowerCase()} (every platform)</td><td>${fmtNum(byKind[k].qty)}</td><td>${money(byKind[k].value)}</td><td>${money(byKind[k].cost)}</td><td>${money(byKind[k].value - byKind[k].cost)}</td></tr>`
         )
         .join("");
       document.getElementById("inventoryBrandTable").innerHTML = `
@@ -3321,7 +3321,7 @@
         ${brandRows
           .map(
             ([label, v]) =>
-              `<tr><td>${escapeHtml(label)}</td><td>${v.qty}</td><td>${money(v.value)}</td><td>${money(v.cost)}</td><td>${money((v.value - v.cost))}</td></tr>`
+              `<tr><td>${escapeHtml(label)}</td><td>${fmtNum(v.qty)}</td><td>${money(v.value)}</td><td>${money(v.cost)}</td><td>${money((v.value - v.cost))}</td></tr>`
           )
           .join("")}
         ${kindRows}
@@ -3650,7 +3650,16 @@
 
     // Dollar amounts in the same slab font as the store prices, so 1 and 7 can't be confused.
     function money(n) {
-      return `<span class="money">$${Number(n).toFixed(2)}</span>`;
+      return `<span class="money">${fmtMoney(n)}</span>`;
+    }
+
+    // Thousands separators so big totals stay readable: 101133.32 -> $101,133.32 (display only; inputs and CSV keep plain numbers).
+    function fmtNum(n, decimals) {
+      const d = decimals || 0;
+      return Number(n || 0).toLocaleString("en-CA", { minimumFractionDigits: d, maximumFractionDigits: d });
+    }
+    function fmtMoney(n) {
+      return `$${fmtNum(n, 2)}`;
     }
 
     function escapeHtml(str) {
