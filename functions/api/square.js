@@ -50,14 +50,18 @@ function salePriceFor(price, percent) {
   return Math.max(0.99, Math.round(rounded * 100) / 100);
 }
 
-// Flat shipping rates within Canada (CAD), approved by the owner 2026-12-16. The box size is picked from
-// what is in the cart. An order too big for one large box gets no rate and is quoted by hand.
+// Flat shipping rates within Canada (CAD). The box size is picked from what is in the cart. An order too big for one
+// large box gets no rate and is quoted by hand. 2026-12-16 the rates were 24.99 / 29.99 / 39.99 (Canada Post counter based).
+// 2026-12-25 the owner moved to Chit Chats (Select 6 to 10 dollars for the small and medium boxes, 7.59 to 19.95 for the
+// large one, plus the box) and approved free shipping at 100 dollars or more for the small and medium boxes.
 const SHIPPING = {
   letter: { price: 6.99, label: "letter mail, no tracking" },
-  small: { price: 24.99, label: "small parcel" },
-  medium: { price: 29.99, label: "medium box" },
-  large: { price: 39.99, label: "large box" },
+  small: { price: 12.99, label: "small parcel" },
+  medium: { price: 14.99, label: "medium box" },
+  large: { price: 24.99, label: "large box" },
 };
+// Orders of this much or more (after any promo discount) ship free within Canada, small and medium boxes only.
+const FREE_SHIPPING_MIN = 100;
 
 // 'letter' = a single thin disc case, 'small' = fits a small parcel, 'bulky' = needs a box,
 // 'large' = needs the big box, 'console' = a game console.
@@ -79,7 +83,7 @@ function unitSize(item) {
   return "small";
 }
 
-function shippingFor(lines) {
+function shippingFor(lines, subtotal = 0) {
   let units = 0, letter = 0, bulky = 0, large = 0, consoles = 0;
   for (const l of lines) {
     const size = unitSize(l.item);
@@ -94,7 +98,10 @@ function shippingFor(lines) {
   if (units === 1 && letter === 1) tier = "letter";
   if (bulky === 1 || units > 4) tier = "medium";
   if (consoles === 1 || large === 1 || bulky > 1 || units > 12) tier = "large";
-  return { tier, ...SHIPPING[tier] };
+  if (Number(subtotal) >= FREE_SHIPPING_MIN && (tier === "small" || tier === "medium" || tier === "letter")) {
+    return { tier, price: 0, label: "free shipping", free: true };
+  }
+  return { tier, ...SHIPPING[tier], free: false };
 }
 
 async function supa(path, init = {}) {
@@ -189,7 +196,9 @@ async function shippingQuote(input) {
   const lines = wanted
     .map((w) => ({ item: items.find((i) => i.id === String(w.id)), qty: Math.max(1, Math.floor(Number(w.qty) || 1)) }))
     .filter((l) => l.item);
-  return json({ shipping: shippingFor(lines) });
+  // The subtotal only decides what the cart SHOWS; the real checkout below works the subtotal out again from the database prices.
+  const shown = Math.max(0, Math.min(100000, Number(input.subtotal) || 0));
+  return json({ shipping: shippingFor(lines, shown), free_min: FREE_SHIPPING_MIN });
 }
 
 async function cartCheckout(env, input) {
@@ -236,7 +245,8 @@ async function cartCheckout(env, input) {
   }
 
   const ship = input.delivery === "ship";
-  const shipping = ship ? shippingFor(sized) : null;
+  const subtotal = lines.reduce((t, l) => t + cents(l.price) * l.qty, 0) / 100;
+  const shipping = ship ? shippingFor(sized, subtotal) : null;
   if (ship && !shipping) {
     return json({ error: "This order is too big for a flat shipping rate. Please send an order request and we'll quote the shipping." }, 409);
   }
@@ -251,7 +261,7 @@ async function cartCheckout(env, input) {
     reference,
     lineItems: [
       ...lines.map((l) => lineItem(l.title, l.qty, l.price)),
-      ...(ship ? [lineItem(`Shipping within Canada (${shipping.label})`, 1, shipping.price)] : []),
+      ...(ship && shipping.price > 0 ? [lineItem(`Shipping within Canada (${shipping.label})`, 1, shipping.price)] : []),
     ],
     note,
     buyerEmail: contact.includes("@") ? contact : "",
@@ -271,7 +281,7 @@ async function adminLink(request, env, input) {
   if (!lines.length) return json({ error: "That order has no priced items." }, 400);
   const shipping = Math.max(0, Number(input.shipping) || 0);
   const lineItems = lines.map((l) => lineItem(l.title, l.qty, l.price));
-  if (shipping > 0) lineItems.push(lineItem("Shipping (Canada Post)", 1, shipping));
+  if (shipping > 0) lineItems.push(lineItem("Shipping", 1, shipping));
   const reference = String(input.reference || newReference()).slice(0, 40);
   const link = await createLink(env, {
     reference,

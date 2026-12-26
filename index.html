@@ -147,7 +147,7 @@
   </header>
 
   <div class="sale-banner" id="saleBanner" hidden></div>
-  <p class="online-note">We're <strong>online only for now</strong>. Shop any time, with shipping across Canada and local pickup by arrangement. <span id="offerNote" hidden>We welcome offers: just tap <strong>Make an offer</strong> on any item.</span> <span class="online-follow" id="topFollow" hidden>Follow us: <span id="topFollowLinks"></span></span></p>
+  <p class="online-note">We're <strong>online only for now</strong>. Shop any time, with shipping across Canada and local pickup by arrangement. <strong>Free shipping within Canada on orders of $100 or more</strong> (standard parcels). <span id="offerNote" hidden>We welcome offers: just tap <strong>Make an offer</strong> on any item.</span> <span class="online-follow" id="topFollow" hidden>Follow us: <span id="topFollowLinks"></span></span></p>
 
   <main>
     <div class="filters" id="filters"></div>
@@ -272,7 +272,7 @@
 
   <footer>
     <p class="footer-callout">Interested in an item? Message us on Kijiji, Facebook Marketplace, or eBay, or email <a href="mailto:info@vintageplay.ca?subject=Vintage%20Play%20question">info@vintageplay.ca</a>, to arrange purchase and pickup or shipping. We're online only for now.</p>
-    <p class="footer-callout">Buying more than one item? We're always happy to work out a bundle deal — just ask!</p>
+    <p class="footer-callout">Buying more than one item? We're always happy to work out a bundle deal — just ask! Orders of $100 or more ship free within Canada (standard parcels).</p>
     <p class="footer-callout" id="offerFooterNote" hidden>Have a price in mind? Use the <strong>Make an offer</strong> button on any item. We look at every offer personally.</p>
     <p class="footer-follow" id="footerFollow" hidden><strong>Follow us for new finds:</strong> <span id="footerFollowLinks"></span></p>
     <button type="button" class="btn secondary" id="returnsToggleBtnFooter" style="margin-top:0.75rem;">Returns &amp; Warranty</button>
@@ -2248,16 +2248,21 @@
         const resp = await fetch("/api/square", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ action: "quote", items: lines.map(({ item, qty }) => ({ id: item.id, qty })) }),
+          body: JSON.stringify({ action: "quote", subtotal: itemsTotal(), items: lines.map(({ item, qty }) => ({ id: item.id, qty })) }),
         });
         if (resp.ok) data = await resp.json();
       } catch (e) { /* handled below */ }
       if (run !== shipQuoteRun) return; // the cart changed while we were asking
       if (!data) { el.textContent = "We couldn't work out shipping just now. Send an order request and we'll quote it."; return; }
       shipQuote = data.shipping;
-      el.textContent = shipQuote
-        ? `Shipping (${shipQuote.label}): $${shipQuote.price.toFixed(2)}. Total with shipping: $${(itemsTotal() + shipQuote.price).toFixed(2)}`
-        : "This order is too big for a flat rate. Send an order request and we'll quote the shipping.";
+      const freeMin = Number(data.free_min) || 100;
+      const toGo = freeMin - itemsTotal();
+      el.textContent = !shipQuote
+        ? "This order is too big for a flat rate. Send an order request and we'll quote the shipping."
+        : shipQuote.free
+          ? `Shipping: FREE (orders of $${freeMin} or more). Total: $${itemsTotal().toFixed(2)}`
+          : `Shipping (${shipQuote.label}): $${shipQuote.price.toFixed(2)}. Total with shipping: $${(itemsTotal() + shipQuote.price).toFixed(2)}` +
+            (toGo > 0 && ["letter", "small", "medium"].includes(shipQuote.tier) ? ` Add $${toGo.toFixed(2)} more and shipping is free.` : "");
     }
     document.querySelectorAll('input[name="delivery"]').forEach((r) => r.addEventListener("change", updateShipping));
 
@@ -2276,7 +2281,7 @@
         "",
         ...(codeUsed ? [`Promo code: ${codePromo.code} (${Number(codePromo.percent)}% off eligible items)`, ""] : []),
         wantsShipping()
-          ? (shipQuote ? `Shipping within Canada (${shipQuote.label}): $${shipCost.toFixed(2)}` : "Shipping within Canada: to be quoted")
+          ? (shipQuote ? (shipQuote.free ? "Shipping within Canada: FREE (orders of $100 or more)" : `Shipping within Canada (${shipQuote.label}): $${shipCost.toFixed(2)}`) : "Shipping within Canada: to be quoted")
           : "Local pickup in Brampton",
         `Total: $${total.toFixed(2)}`,
         "",
@@ -2572,7 +2577,9 @@
         return;
       }
       const question = ship
-        ? `SHIP WITHIN CANADA: $${shipQuote.price.toFixed(2)} (${shipQuote.label}) is added to your total. Enter your Canadian shipping address on the next page.`
+        ? (shipQuote.free
+            ? "SHIP WITHIN CANADA: free shipping on this order. Enter your Canadian shipping address on the next page."
+            : `SHIP WITHIN CANADA: $${shipQuote.price.toFixed(2)} (${shipQuote.label}) is added to your total. Enter your Canadian shipping address on the next page.`)
         : "LOCAL PICKUP in Brampton, ON (we'll contact you to set a time).";
       if (!confirm(`${question}\n\nContinue to the secure Squareup.com checkout?`)) return;
 

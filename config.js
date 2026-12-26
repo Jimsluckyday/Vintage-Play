@@ -1,6 +1,6 @@
 // Bump this by 1 every time this file (or admin.html/index.html) is redeployed.
 // Lets the page detect and warn if the browser is running a stale cached copy.
-const LOCAL_VERSION = "197";
+const LOCAL_VERSION = "198";
 
 // Public site URL — used in the Kijiji/FB listing generator to point buyers back to the full catalog.
 const SITE_URL = "https://www.vintageplay.ca";
@@ -21,7 +21,7 @@ const SELLER_PROFILES = [
 // itself (arranged privately once a real buyer reaches out) — pickup location/shipping
 // and the bundle-deal note instead.
 const PICKUP_LOCATION_NOTE = "Based in Brampton, ON (online only for now) - local pickup, drop-off, or meetup can be arranged.";
-const LISTING_SHIPPING_NOTE = "Shipping available via Canada Post for buyers outside our general area - cost quoted separately after the item is weighed and packed.";
+const LISTING_SHIPPING_NOTE = "Shipping available for buyers outside our general area - cost quoted separately after the item is weighed and packed.";
 
 // EmailJS lets the static site send a real email on order request with no backend.
 // The public key is designed by EmailJS to be safely exposed in client-side code.
@@ -48,7 +48,7 @@ const ETRANSFER_EMAIL = "Jamesherder@yahoo.ca";
 const CRYPTO_OPTIONS = [
   { label: "BTC", address: "bc1qjxt4ew7f3cvh0gvaux0h0ajfeyj9zzh8w38rznjw4jz377rl3pqsrucea4" },
 ];
-const SHIPPING_NOTE = "Local pickup in Brampton is free. Shipping within Canada by Canada Post is a flat rate by parcel size, shown in your cart.";
+const SHIPPING_NOTE = "Local pickup in Brampton is free. Shipping within Canada is a flat rate by parcel size, shown in your cart, and free on orders of $100 or more (standard parcels).";
 
 // Supabase project connection details.
 // The anon key is safe to expose in client-side code — Row Level Security
