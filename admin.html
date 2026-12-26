@@ -2551,7 +2551,7 @@
     const prettyDate = (ymd) => new Date(`${ymd}T00:00:00`).toLocaleDateString("en-CA", { month: "short", day: "numeric" });
     const holdUntilOf = (item) => { const m = /\[\[MEETUP-HOLD[^\]]*HOLD-UNTIL (\d{4}-\d{2}-\d{2})/.exec(item.internal_notes || ""); return m ? m[1] : null; };
     const holdWhoOf = (item) => { const m = /\[\[MEETUP-HOLD for ([^(,:\]]+?)\s*(?:[(,:]|\])/.exec(item.internal_notes || ""); return m ? m[1].trim() : ""; };
-    const isBuyerHold = (item) => !!item.on_hold_at && /\[\[MEETUP-HOLD/.test(item.internal_notes || "");
+    const isBuyerHold = (item) => !!item.on_hold_at && item.status !== "sold" && Number(item.quantity) > 0 && /\[\[MEETUP-HOLD/.test(item.internal_notes || "");
     function askHoldDays(text) {
       const r = prompt(`${text}\n\nHold it for how many days? (1 to 30, 2 is usual.) Cancel stops here.`, "2");
       if (r === null) return null;
@@ -2877,6 +2877,7 @@
     // so both fields are read. Same for the other older hold reasons (incomplete, untested).
     function holdReason(item) {
       if (!item.on_hold_at) return null;
+      if (item.status === "sold" || Number(item.quantity) <= 0) return null; // already sold: no hold badge
       const notes = item.internal_notes || "";
       const cond = item.condition_notes || "";
       const both = `${notes} ${cond}`;
@@ -4374,6 +4375,8 @@
       }
 
       const updates = remaining > 0 ? { quantity: remaining } : { quantity: 0, status: "sold" };
+      // A sold item must also leave the "Held for buyers" list: clear the meet-up hold when the last unit goes.
+      if (remaining <= 0 && /\[\[MEETUP-HOLD/.test(item.internal_notes || "")) { updates.on_hold_at = null; updates.internal_notes = stripMeetupHold(item.internal_notes); }
       const { error: itemError } = await supabaseClient.from("items").update(updates).eq("id", id);
       if (itemError) {
         alert(`Sale was recorded, but couldn't update inventory: ${itemError.message}`);
