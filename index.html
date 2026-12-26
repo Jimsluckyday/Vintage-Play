@@ -1479,11 +1479,16 @@
             ${priceHtml(item)}
             <span class="status ${item.status}">${item.status === "available" ? "" : item.status.toUpperCase()}</span>
             ${item.quantity > 1 ? `<span class="qty-note">${item.quantity} in stock</span>` : ""}
-            <div class="btn-row">
-              <button type="button" class="btn secondary" data-add-cart="${item.id}" style="padding:0.35rem 0.7rem;font-size:0.8rem;">Add to Cart</button>
-              ${canOffer(item) ? `<button type="button" class="btn secondary" data-offer="${item.id}" style="padding:0.35rem 0.7rem;font-size:0.8rem;">Make an offer</button>` : ""}
-              <button type="button" class="btn-link" data-details="${item.id}">Details</button>
-            </div>
+            ${canOffer(item)
+              ? `<div class="card-btns">
+                   <button type="button" class="btn secondary" data-add-cart="${item.id}">Add to Cart</button>
+                   <button type="button" class="btn secondary" data-offer="${item.id}">Make an offer</button>
+                 </div>
+                 <div class="btn-row"><button type="button" class="btn-link" data-details="${item.id}">Details</button></div>`
+              : `<div class="btn-row">
+                   <button type="button" class="btn secondary" data-add-cart="${item.id}" style="padding:0.35rem 0.6rem;font-size:0.7rem;">Add to Cart</button>
+                   <button type="button" class="btn-link" data-details="${item.id}">Details</button>
+                 </div>`}
           </div>
         </div>
       `;

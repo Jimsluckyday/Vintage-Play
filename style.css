@@ -1114,6 +1114,21 @@ button {
   flex-wrap: wrap;
 }
 
+/* Add to Cart and Make an offer side by side on a card (they stack only if the card is too narrow, e.g. on a phone). */
+.card-btns {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.card-btns .btn {
+  flex: 1 1 auto;
+  margin-top: 0;
+  padding: 0.35rem 0.3rem;
+  font-size: 0.7rem;
+  white-space: nowrap;
+  text-align: center;
+}
+
 .top-bar {
   display: flex;
   justify-content: space-between;
