@@ -157,7 +157,7 @@
 
     <div class="section" data-tab="orders">
       <h2>Offers (<span id="offerCount">0</span> waiting)</h2>
-      <p class="hint">Offers buyers send with the &ldquo;Make an offer&rdquo; button on an item. The shop already turns away anything under 75% of the price (80% from $100 up), so every offer here is one you could say yes to. <strong>Nothing is accepted automatically.</strong> You also get an email for each one. Accept puts the item on hold for that buyer (off the shop, still in inventory, not recorded as sold); when you have been paid, use Sell (Offline) at the agreed price. We don't email the buyer for you: use the Reply link or contact them yourself. Turn offers off for a single item with the &ldquo;Don't take offers&rdquo; box on its edit form.</p>
+      <p class="hint">Offers buyers send with the &ldquo;Make an offer&rdquo; button on an item, or on their whole cart (a lot offer, shown with every item listed). The shop already turns away anything under 70% of the price (75% from $10, 80% from $100 up; a lot is judged on its combined price), so every offer here is one you could say yes to. <strong>Nothing is accepted automatically.</strong> You also get an email for each one. Accept puts the item on hold for that buyer (off the shop, still in inventory, not recorded as sold); when you have been paid, use Sell (Offline) at the agreed price. We don't email the buyer for you: use the Reply link or contact them yourself. Turn offers off for a single item with the &ldquo;Don't take offers&rdquo; box on its edit form.</p>
       <div id="offerList"></div>
     </div>
 
@@ -2574,6 +2574,11 @@
         return;
       }
       const stateOf = (o) => {
+        if (Array.isArray(o.lot_items)) {
+          const bad = o.lot_items.map((l) => ({ l, it: items.find((i) => i.id === l.id) })).filter(({ l, it }) => !it || it.status !== "available" || Number(it.quantity) < Number(l.qty) || it.on_hold_at);
+          if (bad.length) return { ok: false, text: `${bad.length} item${bad.length === 1 ? "" : "s"} sold, on hold or short` };
+          return { ok: true, text: "all items in stock now" };
+        }
         const it = items.find((i) => i.id === o.item_id);
         if (!it) return { ok: false, text: "item not found" };
         if (it.status !== "available" || Number(it.quantity) < 1) return { ok: false, text: "SOLD or out of stock" };
@@ -2590,12 +2595,13 @@
           ? `<a class="btn secondary" style="margin-top:0;" href="mailto:${encodeURIComponent(o.customer_contact)}?subject=${encodeURIComponent("Your offer on " + o.item_title)}">Reply by email</a>`
           : "";
         html += `<div class="order-card" style="border:1px solid #d9c9a3;border-radius:6px;padding:0.7rem 0.9rem;margin:0.5rem 0;">
-          <div><strong>${escapeHtml(o.item_title)}</strong> &nbsp; <span class="hint" style="margin:0;">listed ${money(o.list_price)}, ${escapeHtml(st.text)}</span></div>
+          <div><strong>${Array.isArray(o.lot_items) ? "LOT OFFER: " : ""}${escapeHtml(o.item_title)}</strong> &nbsp; <span class="hint" style="margin:0;">listed ${money(o.list_price)}${Array.isArray(o.lot_items) ? " in total" : ""}, ${escapeHtml(st.text)}</span></div>
+          ${Array.isArray(o.lot_items) ? `<ul class="hint" style="margin:0.25rem 0 0.25rem 1.1rem;padding:0;">${o.lot_items.map((l) => `<li>${Number(l.qty)}x ${escapeHtml(l.title)} (${money(l.price)} each)</li>`).join("")}</ul>` : ""}
           <div style="font-size:1.1rem;margin:0.2rem 0;">Offer <strong>${money(o.amount)}</strong> <span class="hint" style="margin:0;">(${pct}% of the price, ${escapeHtml(when(o.created_at))})</span></div>
           <div>From ${escapeHtml(o.customer_name)} &middot; ${escapeHtml(o.customer_contact)}</div>
           ${o.note ? `<div class="hint" style="margin:0.2rem 0;">Note: ${escapeHtml(o.note)}</div>` : ""}
           <div class="btn-row" style="margin-top:0.5rem;">
-            <button type="button" class="btn" style="margin-top:0;" data-offer-act="accept" data-offer-id="${o.id}" ${st.ok ? "" : "disabled"}>Accept (hold the item for them)</button>
+            <button type="button" class="btn" style="margin-top:0;" data-offer-act="accept" data-offer-id="${o.id}" ${st.ok ? "" : "disabled"}>Accept (hold ${Array.isArray(o.lot_items) ? "all the items" : "the item"} for them)</button>
             <button type="button" class="btn secondary" style="margin-top:0;" data-offer-act="decline" data-offer-id="${o.id}">Decline</button>
             ${reply}
           </div>
@@ -2626,6 +2632,35 @@
         } else if (act === "delete") {
           const { error } = await supabaseClient.from("offers").delete().eq("id", o.id);
           if (error) throw error;
+        } else if (act === "accept" && Array.isArray(o.lot_items)) {
+          // A lot: every item must still be in stock and free; then they are all held for this buyer, each with its share of the price.
+          const ids = o.lot_items.map((l) => l.id);
+          const fresh = await supabaseClient.from("items").select("id,title,quantity,status,on_hold_at,internal_notes,asking_price").in("id", ids);
+          if (fresh.error) throw fresh.error;
+          const byId = new Map((fresh.data || []).map((r) => [r.id, r]));
+          const problems = o.lot_items.filter((l) => { const r = byId.get(l.id); return !r || r.status !== "available" || Number(r.quantity) < Number(l.qty) || r.on_hold_at; }).map((l) => l.title);
+          if (problems.length) { notify(`NOT DONE: not everything in this lot is still available (${problems.join(", ")}). Decline it, or fix the stock and try again.`, true); return; }
+          // Each item's share of the offer, in proportion to its listed price; the last one takes the rounding.
+          const listTotal = o.lot_items.reduce((t, l) => t + Number(l.price) * Number(l.qty), 0);
+          let left = Math.round(Number(o.amount) * 100);
+          const shares = o.lot_items.map((l, idx) => {
+            const cents = idx === o.lot_items.length - 1 ? left : Math.round((Number(o.amount) * 100 * Number(l.price) * Number(l.qty)) / listTotal);
+            left -= cents;
+            return { l, cents };
+          });
+          const summary = shares.map(({ l, cents }) => `${l.qty}x ${l.title}: ${plainMoney(cents / 100)}`).join("\n");
+          if (!confirm(`Accept ${plainMoney(o.amount)} for the whole lot from ${o.customer_name}?\n\n${summary}\n\nThis puts all ${o.lot_items.length} listings on hold for them (off the shop, still in your inventory, NOT recorded as sold). Contact them to arrange payment: ${o.customer_contact}`)) return;
+          const clean = (t) => String(t || "").replace(/[\]\[]/g, "");
+          for (const { l, cents } of shares) {
+            const r = byId.get(l.id);
+            const marker = `[[MEETUP-HOLD for ${clean(o.customer_name)} (lot offer accepted at ${plainMoney(o.amount)} for ${o.lot_items.length} listings, ${new Date().toISOString().slice(0, 10)}): this item's share ${plainMoney(cents / 100)} for ${l.qty} ${Number(l.qty) === 1 ? "copy" : "copies"}, waiting for payment or the meet-up]]`;
+            const upd = await supabaseClient.from("items").update({ on_hold_at: new Date().toISOString(), internal_notes: `${r.internal_notes ? r.internal_notes + " " : ""}${marker}` }).eq("id", l.id);
+            if (upd.error) throw upd.error;
+          }
+          const { error } = await supabaseClient.from("offers").update({ status: "accepted", responded_at: new Date().toISOString() }).eq("id", o.id);
+          if (error) throw error;
+          notify(`DONE: accepted ${plainMoney(o.amount)} for the lot. All ${o.lot_items.length} listings are on hold for ${o.customer_name}. Contact them (${o.customer_contact}). When they have paid, record each item with Sell (Offline) at its share (written in each item's note): ${shares.map(({ l, cents }) => plainMoney(cents / 100)).join(", ")}.`);
+          loadItems();
         } else if (act === "accept") {
           // Re-read the item first: it may have sold, or been held for someone else, since this page loaded.
           const fresh = await supabaseClient.from("items").select("id,title,quantity,status,on_hold_at,internal_notes").eq("id", o.item_id).single();
