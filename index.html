@@ -248,6 +248,23 @@
         <button type="button" class="btn-link lb-notes-btn" id="lbNotesBtn" data-notes-toggle="lbConditionNotes" aria-expanded="false" hidden>Condition notes &#9662;</button>
         <p class="lb-condition-notes" id="lbConditionNotes" hidden></p>
         <button type="button" class="btn secondary" id="lbAddCartBtn">Add to Cart</button>
+        <button type="button" class="btn-link" id="lbOfferBtn" hidden style="margin-left:0.75rem;">Make an offer</button>
+        <div class="lb-offer" id="lbOffer" hidden>
+          <h3 style="margin:0.9rem 0 0.2rem;font-size:1rem;">Make an offer</h3>
+          <p class="hint" id="lbOfferHint" style="margin:0 0 0.5rem;"></p>
+          <label for="lbOfferAmount">Your offer (CAD)</label>
+          <input type="number" id="lbOfferAmount" min="1" step="0.01" inputmode="decimal" placeholder="e.g. 20.00" style="max-width:10rem;" />
+          <label for="lbOfferName">Your name</label>
+          <input type="text" id="lbOfferName" maxlength="80" autocomplete="name" />
+          <label for="lbOfferContact">Email or phone (so we can reply)</label>
+          <input type="text" id="lbOfferContact" maxlength="120" autocomplete="email" />
+          <label for="lbOfferNote">Note (optional)</label>
+          <textarea id="lbOfferNote" rows="2" maxlength="400"></textarea>
+          <div style="display:flex;gap:0.6rem;align-items:center;flex-wrap:wrap;margin-top:0.6rem;">
+            <button type="button" class="btn" id="lbOfferSend" style="margin-top:0;">Send offer</button>
+            <span class="hint" id="lbOfferStatus" role="status" style="margin:0;"></span>
+          </div>
+        </div>
         <div class="lb-variants" id="lbVariants" hidden></div>
       </div>
     </div>
@@ -1776,6 +1793,7 @@
       document.getElementById("lbVariants").hidden = true;
       document.getElementById("lbPrice").hidden = false;
       document.getElementById("lbAddCartBtn").hidden = item.status !== "available";
+      setupOffer(item);
 
       document.getElementById("lbTitle").textContent = item.title;
       {
@@ -1846,6 +1864,7 @@
       };
       const descText = ranked.map(cleanDescription).sort((a, b) => b.length - a.length)[0] || "";
       lightboxGroupVariants = variants;
+      setupOffer(null);
       const firstWithPhotos = ranked.find((v) => v.photo_urls && v.photo_urls.length) || byPriceDesc.find((v) => v.photo_urls && v.photo_urls.length) || first;
       lightboxPhotos = firstWithPhotos.photo_urls || [];
       lightboxIndex = 0;
@@ -1989,6 +2008,100 @@
     });
     document.getElementById("lbAddCartBtn").addEventListener("click", () => {
       if (lightboxItemId) addToCart(lightboxItemId);
+    });
+
+    // --- Make an offer ---
+    // The lowest offer we take is 75% of the price under $100 and 80% from $100 up. The database applies the same rule (send_offer),
+    // so this is only the friendly front door: a lower offer is turned away here and nothing is saved or emailed.
+    // Offers are never accepted automatically; each one waits for the owner in admin.
+    const OFFER_MIN_PRICE = 10;
+    let offerItem = null;
+    function offerFloor(item) {
+      const price = Number(item.asking_price);
+      return Math.round(price * (price >= 100 ? 0.8 : 0.75) * 100) / 100;
+    }
+    function canOffer(item) {
+      // item.no_offers is only present once the setup SQL has been run; "=== false" keeps the button hidden until then.
+      return !!item && item.status === "available" && item.no_offers === false && Number(item.quantity) > 0 &&
+        Number(item.asking_price) >= OFFER_MIN_PRICE && offerFloor(item) < effectivePrice(item) - 0.005;
+    }
+    function setupOffer(item) {
+      offerItem = canOffer(item) ? item : null;
+      document.getElementById("lbOfferBtn").hidden = !offerItem;
+      document.getElementById("lbOffer").hidden = true;
+      document.getElementById("lbOfferStatus").textContent = "";
+      document.getElementById("lbOfferSend").disabled = false;
+    }
+    document.getElementById("lbOfferBtn").addEventListener("click", () => {
+      if (!offerItem) return;
+      const box = document.getElementById("lbOffer");
+      box.hidden = !box.hidden;
+      if (box.hidden) return;
+      document.getElementById("lbOfferHint").textContent =
+        `The lowest offer we can consider on this one is $${offerFloor(offerItem).toFixed(2)}. We review every offer and reply by email or phone, usually within a day. Nothing is reserved until we confirm.`;
+      try {
+        document.getElementById("lbOfferName").value = document.getElementById("lbOfferName").value || localStorage.getItem("vpc_offer_name") || "";
+        document.getElementById("lbOfferContact").value = document.getElementById("lbOfferContact").value || localStorage.getItem("vpc_offer_contact") || "";
+      } catch (e) { /* storage blocked: the fields just stay empty */ }
+      document.getElementById("lbOfferAmount").focus();
+    });
+    document.getElementById("lbOfferSend").addEventListener("click", async () => {
+      const item = offerItem;
+      const statusEl = document.getElementById("lbOfferStatus");
+      const btn = document.getElementById("lbOfferSend");
+      if (!item) return;
+      const amount = Math.round(parseFloat(document.getElementById("lbOfferAmount").value) * 100) / 100;
+      const name = document.getElementById("lbOfferName").value.trim();
+      const contact = document.getElementById("lbOfferContact").value.trim();
+      const note = document.getElementById("lbOfferNote").value.trim();
+      const price = Number(item.asking_price);
+      const floor = offerFloor(item);
+      if (!(amount > 0)) { statusEl.textContent = "Please enter the amount you would like to offer."; return; }
+      if (!name || !contact) { statusEl.textContent = "Please add your name and an email or phone number so we can reply."; return; }
+      if (amount >= price) { statusEl.textContent = `That is at or above the price ($${price.toFixed(2)}). Use Add to Cart to buy it at the listed price.`; return; }
+      if (amount < floor) {
+        statusEl.textContent = `Thanks for the offer. The lowest we can accept on this one is $${floor.toFixed(2)}.`;
+        return;
+      }
+      btn.disabled = true;
+      statusEl.textContent = "Sending...";
+      let result = null;
+      try {
+        const { data, error } = await supabaseClient.rpc("send_offer", { p_item: item.id, p_amount: amount, p_name: name, p_contact: contact, p_note: note || null });
+        if (error) throw error;
+        result = data;
+      } catch (e) {
+        statusEl.textContent = "Sorry, we couldn't send that just now. Please try again, or email info@vintageplay.ca.";
+        btn.disabled = false;
+        return;
+      }
+      if (!result || !result.ok) {
+        const why = result && result.reason;
+        statusEl.textContent =
+          why === "too_low" ? `Thanks for the offer. The lowest we can accept on this one is $${Number(result.min).toFixed(2)}.` :
+          why === "duplicate" ? "You already have an offer waiting on this item. We'll reply soon." :
+          why === "too_many" ? "That's a lot of offers in one day. Please give us a little time to reply to the others." :
+          why === "unavailable" ? "Sorry, this item just became unavailable." :
+          why === "no_offers" ? "We're not taking offers on this item." :
+          why === "full_price" ? `That is at or above the price. Use Add to Cart to buy it at $${Number(result.price).toFixed(2)}.` :
+          "Please check your details and try again.";
+        btn.disabled = false;
+        return;
+      }
+      try { localStorage.setItem("vpc_offer_name", name); localStorage.setItem("vpc_offer_contact", contact); } catch (e) { /* ignore */ }
+      // Tell the owner by email too (admin keeps the full record). The offer is already saved, so a failed email does not matter.
+      try {
+        const pct = Math.round((amount / price) * 100);
+        await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
+          message: `NEW OFFER\n\nItem: ${item.title}\nListed at: $${price.toFixed(2)}\nOffer: $${amount.toFixed(2)} (${pct}% of the price)\n\nFrom: ${name}\nContact: ${contact}\n${note ? "Note: " + note + "\n" : ""}\nNothing is accepted automatically. Accept or decline it in admin: Orders tab, Offers list.`,
+          to_email: ORDER_NOTIFY_EMAIL,
+          name,
+          email: contact.includes("@") ? contact : "",
+        });
+      } catch (e) { /* the offer is safe in admin */ }
+      statusEl.textContent = "Offer sent. Thank you! We'll review it and reply soon. Nothing is reserved until we confirm.";
+      document.getElementById("lbOfferAmount").value = "";
+      document.getElementById("lbOfferNote").value = "";
     });
 
     // --- Cart (client-side "order request" cart — no live payment processing) ---
@@ -2556,6 +2669,9 @@
       // previous_price / price_dropped_at power the Price Drop badge. They only exist (and are readable by visitors) once
       // price_drop_tracking_2026-12-10.sql has been run; until then the shop quietly loads without them.
       let withDrops = true;
+      // no_offers (the per-item "no offers" switch) only exists, and is readable by visitors, once offers_setup_2026-12-25.sql
+      // has been run; until then the shop loads without it and simply shows no "Make an offer" buttons.
+      let withOffers = true;
       while (true) {
         const { data, error } = await supabaseClient
           .from("items")
@@ -2564,7 +2680,8 @@
           // and must never reach a visitor's browser, not just stay unrendered.
           .select(
             "id, title, category, brand, item_type, variant_group, condition_grade, completeness, release_year, highlight_note, description, condition_notes, asking_price, quantity, status, photo_urls, featured_at, promo_at" +
-              (withDrops ? ", previous_price, price_dropped_at" : "")
+              (withDrops ? ", previous_price, price_dropped_at" : "") +
+              (withOffers ? ", no_offers" : "")
           )
           .neq("status", "sold")
           // Held back pending repair/condition work -- not ready to list yet.
@@ -2577,8 +2694,8 @@
           .order("id", { ascending: true })
           .range(offset, offset + pageSize - 1);
 
-        if (error && withDrops) {
-          withDrops = false;
+        if (error && (withOffers || withDrops)) {
+          if (withOffers) withOffers = false; else withDrops = false;
           allData = [];
           offset = 0;
           continue;

@@ -54,7 +54,7 @@
     <nav class="admin-tabs" id="adminTabs" role="tablist" aria-label="Admin sections">
       <button type="button" class="admin-tab" role="tab" data-tab-btn="inventory">Inventory <span class="tab-n" id="tabItemN"></span></button>
       <button type="button" class="admin-tab" role="tab" data-tab-btn="item">Add / Edit Item</button>
-      <button type="button" class="admin-tab" role="tab" data-tab-btn="orders">Orders <span class="tab-n" id="tabOrderN"></span></button>
+      <button type="button" class="admin-tab" role="tab" data-tab-btn="orders">Orders <span class="tab-n" id="tabOrderN"></span> <span class="tab-n" id="tabOfferN" style="color:#8a5a00;font-weight:700;"></span></button>
       <button type="button" class="admin-tab" role="tab" data-tab-btn="promos">Sales &amp; Coupons</button>
       <button type="button" class="admin-tab" role="tab" data-tab-btn="reports">Reports</button>
       <button type="button" class="admin-tab" role="tab" data-tab-btn="expenses">Expenses</button>
@@ -153,6 +153,12 @@
       </div>
       <p class="hint">A coupon is &ldquo;handed out&rdquo; once its note box has something in it (who it went to). The receipt page fills that in for you when you email a receipt or click &ldquo;Mark code as handed out&rdquo;. A date printed on a receipt or flyer doesn&rsquo;t change when you change the date here.</p>
       <div id="thanksList" style="margin-top:0.5rem;"></div>
+    </div>
+
+    <div class="section" data-tab="orders">
+      <h2>Offers (<span id="offerCount">0</span> waiting)</h2>
+      <p class="hint">Offers buyers send with the &ldquo;Make an offer&rdquo; button on an item. The shop already turns away anything under 75% of the price (80% from $100 up), so every offer here is one you could say yes to. <strong>Nothing is accepted automatically.</strong> You also get an email for each one. Accept puts the item on hold for that buyer (off the shop, still in inventory, not recorded as sold); when you have been paid, use Sell (Offline) at the agreed price. We don't email the buyer for you: use the Reply link or contact them yourself. Turn offers off for a single item with the &ldquo;Don't take offers&rdquo; box on its edit form.</p>
+      <div id="offerList"></div>
     </div>
 
     <div class="section" data-tab="orders">
@@ -295,6 +301,10 @@
 
       <label for="highlight_note">Highlight Badge (optional — short, shown directly on the card so buyers don't have to open Details. E.g. "1st App Red Hood", "Sealed", "Rare")</label>
       <input type="text" id="highlight_note" maxlength="24" />
+
+      <div id="noOffersField" hidden style="margin:0.6rem 0;">
+        <label for="no_offers" style="display:flex;align-items:center;gap:0.5rem;font-weight:400;"><input type="checkbox" id="no_offers" style="width:auto;margin:0;" /> Don't take offers on this item (hides the &ldquo;Make an offer&rdquo; button in the shop)</label>
+      </div>
 
       <label for="description">Description (what it is — shown to buyers)</label>
       <textarea id="description" rows="4"></textarea>
@@ -1083,6 +1093,7 @@
       loadSales().then(loadItems);
       loadExpenses();
       loadOrders();
+      loadOffers();
       loadPromos();
     }
 
@@ -2524,6 +2535,122 @@
       );
     }
 
+
+    // ---- Offers (the shop's "Make an offer" button; set up by offers_setup_2026-12-25.sql) ----
+    // admin money() returns HTML; messages, confirm boxes and notes need plain text.
+    const plainMoney = (n) => `$${Number(n || 0).toFixed(2)}`;
+    let offerRows = [];
+    let offersSetupMissing = false;
+    function syncOfferTab() {
+      const n = offerRows.filter((o) => o.status === "pending").length;
+      const tab = document.getElementById("tabOfferN");
+      if (tab) tab.textContent = n > 0 ? `${n} offer${n === 1 ? "" : "s"}` : "";
+    }
+    async function loadOffers() {
+      const listEl = document.getElementById("offerList");
+      const { data, error } = await supabaseClient.from("offers").select("*").order("created_at", { ascending: false }).limit(300);
+      if (error) {
+        offersSetupMissing = true;
+        offerRows = [];
+        document.getElementById("offerCount").textContent = "0";
+        listEl.innerHTML = `<p class="hint">Offers aren't set up yet: run <strong>offers_setup_2026-12-25.sql</strong> in the Supabase SQL Editor once, then reload this page.</p>`;
+        syncOfferTab();
+        return;
+      }
+      offersSetupMissing = false;
+      offerRows = data || [];
+      renderOffers();
+    }
+    function renderOffers() {
+      if (offersSetupMissing) return;
+      const listEl = document.getElementById("offerList");
+      if (!listEl) return;
+      const pending = offerRows.filter((o) => o.status === "pending");
+      const done = offerRows.filter((o) => o.status !== "pending").slice(0, 15);
+      document.getElementById("offerCount").textContent = pending.length;
+      syncOfferTab();
+      if (offerRows.length === 0) {
+        listEl.innerHTML = `<p class="hint">No offers yet.</p>`;
+        return;
+      }
+      const stateOf = (o) => {
+        const it = items.find((i) => i.id === o.item_id);
+        if (!it) return { ok: false, text: "item not found" };
+        if (it.status !== "available" || Number(it.quantity) < 1) return { ok: false, text: "SOLD or out of stock" };
+        if (it.on_hold_at) return { ok: false, text: "on hold" };
+        return { ok: true, text: `in stock now at ${plainMoney(it.asking_price)}` };
+      };
+      const when = (iso) => new Date(iso).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      let html = "";
+      pending.forEach((o) => {
+        const st = stateOf(o);
+        const pct = o.list_price ? Math.round((Number(o.amount) / Number(o.list_price)) * 100) : 0;
+        const email = String(o.customer_contact || "").includes("@");
+        const reply = email
+          ? `<a class="btn secondary" style="margin-top:0;" href="mailto:${encodeURIComponent(o.customer_contact)}?subject=${encodeURIComponent("Your offer on " + o.item_title)}">Reply by email</a>`
+          : "";
+        html += `<div class="order-card" style="border:1px solid #d9c9a3;border-radius:6px;padding:0.7rem 0.9rem;margin:0.5rem 0;">
+          <div><strong>${escapeHtml(o.item_title)}</strong> &nbsp; <span class="hint" style="margin:0;">listed ${money(o.list_price)}, ${escapeHtml(st.text)}</span></div>
+          <div style="font-size:1.1rem;margin:0.2rem 0;">Offer <strong>${money(o.amount)}</strong> <span class="hint" style="margin:0;">(${pct}% of the price, ${escapeHtml(when(o.created_at))})</span></div>
+          <div>From ${escapeHtml(o.customer_name)} &middot; ${escapeHtml(o.customer_contact)}</div>
+          ${o.note ? `<div class="hint" style="margin:0.2rem 0;">Note: ${escapeHtml(o.note)}</div>` : ""}
+          <div class="btn-row" style="margin-top:0.5rem;">
+            <button type="button" class="btn" style="margin-top:0;" data-offer-act="accept" data-offer-id="${o.id}" ${st.ok ? "" : "disabled"}>Accept (hold the item for them)</button>
+            <button type="button" class="btn secondary" style="margin-top:0;" data-offer-act="decline" data-offer-id="${o.id}">Decline</button>
+            ${reply}
+          </div>
+        </div>`;
+      });
+      if (pending.length === 0) html += `<p class="hint">No offers waiting.</p>`;
+      if (done.length) {
+        html += `<details style="margin-top:0.6rem;"><summary style="cursor:pointer;">Recent answered offers (${done.length})</summary>`;
+        done.forEach((o) => {
+          html += `<div class="hint" style="margin:0.25rem 0;">${o.status === "accepted" ? "ACCEPTED" : "Declined"}: ${escapeHtml(o.item_title)}, ${money(o.amount)} from ${escapeHtml(o.customer_name)} (${escapeHtml(o.customer_contact)}) <button type="button" class="btn-link" data-offer-act="delete" data-offer-id="${o.id}">remove</button></div>`;
+        });
+        html += `</details>`;
+      }
+      listEl.innerHTML = html;
+    }
+    document.getElementById("offerList").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-offer-act]");
+      if (!btn || btn.disabled) return;
+      const o = offerRows.find((x) => x.id === btn.dataset.offerId);
+      if (!o) return;
+      const act = btn.dataset.offerAct;
+      btn.disabled = true;
+      try {
+        if (act === "decline") {
+          const { error } = await supabaseClient.from("offers").update({ status: "declined", responded_at: new Date().toISOString() }).eq("id", o.id);
+          if (error) throw error;
+          notify(`DONE: declined the ${plainMoney(o.amount)} offer on "${o.item_title}". The buyer isn't told automatically; reply to them yourself (${o.customer_contact}) if you want to.`);
+        } else if (act === "delete") {
+          const { error } = await supabaseClient.from("offers").delete().eq("id", o.id);
+          if (error) throw error;
+        } else if (act === "accept") {
+          // Re-read the item first: it may have sold, or been held for someone else, since this page loaded.
+          const fresh = await supabaseClient.from("items").select("id,title,quantity,status,on_hold_at,internal_notes").eq("id", o.item_id).single();
+          const it = fresh.data;
+          if (fresh.error || !it) throw new Error("Couldn't find that item any more.");
+          if (it.status !== "available" || Number(it.quantity) < 1) { notify(`NOT DONE: "${it.title}" is sold or out of stock. Decline this offer instead.`, true); return; }
+          if (it.on_hold_at) { notify(`NOT DONE: "${it.title}" is already on hold (for someone else, or being checked). Release that hold first, or decline this offer.`, true); return; }
+          if (!confirm(`Accept ${plainMoney(o.amount)} for "${it.title}" from ${o.customer_name}?\n\nThis puts the item on hold for them (off the shop, still in your inventory, NOT recorded as sold). Contact them to arrange payment: ${o.customer_contact}`)) return;
+          const clean = (t) => String(t || "").replace(/[\]\[]/g, "");
+          const marker = `[[MEETUP-HOLD for ${clean(o.customer_name)} (offer accepted at ${plainMoney(o.amount)}, ${new Date().toISOString().slice(0, 10)}): sold in principle at the agreed price, waiting for payment or the meet-up]]`;
+          const upd = await supabaseClient.from("items").update({ on_hold_at: new Date().toISOString(), internal_notes: `${it.internal_notes ? it.internal_notes + " " : ""}${marker}` }).eq("id", it.id);
+          if (upd.error) throw upd.error;
+          const { error } = await supabaseClient.from("offers").update({ status: "accepted", responded_at: new Date().toISOString() }).eq("id", o.id);
+          if (error) throw error;
+          notify(`DONE: accepted ${plainMoney(o.amount)} for "${it.title}". It is on hold for ${o.customer_name}. Contact them (${o.customer_contact}); when they have paid, record it with Sell (Offline) at ${plainMoney(o.amount)}.`);
+          loadItems();
+        }
+        await loadOffers();
+      } catch (err) {
+        notify(`NOT DONE: ${err.message || err}`, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     document.getElementById("loginBtn").addEventListener("click", async () => {
       const email = document.getElementById("loginEmail").value.trim();
       const password = document.getElementById("loginPassword").value;
@@ -2583,6 +2710,7 @@
     // The tote column only exists after Inventory/tote_labels.sql has been run; until then the
     // tote field and filter stay hidden so saving an item can't fail.
     let toteColumnExists = false;
+    let offersColumnExists = false;
 
     function hasPhoto(item) {
       return !!(item.photo_urls && item.photo_urls.length);
@@ -2831,6 +2959,9 @@
     }
 
     function refreshToteControls() {
+      offersColumnExists = items.length > 0 && Object.prototype.hasOwnProperty.call(items[0], "no_offers");
+      document.getElementById("noOffersField").hidden = !offersColumnExists;
+      if (typeof renderOffers === "function") renderOffers();
       toteColumnExists = items.length > 0 && Object.prototype.hasOwnProperty.call(items[0], "tote");
       document.getElementById("toteField").hidden = !toteColumnExists;
       const filter = document.getElementById("inventoryToteFilter");
@@ -3496,6 +3627,7 @@
       document.getElementById("tote").value = item.tote || "";
       document.getElementById("release_year").value = item.release_year || "";
       document.getElementById("highlight_note").value = item.highlight_note || "";
+      document.getElementById("no_offers").checked = !!item.no_offers;
       document.getElementById("condition_notes").value = item.condition_notes || "";
       document.getElementById("description").value = item.description || "";
       document.getElementById("cost_basis").value = item.cost_basis || "";
@@ -3527,6 +3659,7 @@
       document.getElementById("tote").value = "";
       document.getElementById("release_year").value = "";
       document.getElementById("highlight_note").value = "";
+      document.getElementById("no_offers").checked = false;
       document.getElementById("condition_notes").value = "";
       document.getElementById("description").value = "";
       document.getElementById("cost_basis").value = "";
@@ -3836,6 +3969,8 @@
         ...(toteColumnExists ? { tote: document.getElementById("tote").value.trim() || null } : {}),
         release_year: document.getElementById("release_year").value.trim() || null,
         highlight_note: document.getElementById("highlight_note").value.trim() || null,
+        // no_offers only exists once offers_setup_2026-12-25.sql has been run; saving without it keeps working until then.
+        ...(offersColumnExists ? { no_offers: document.getElementById("no_offers").checked } : {}),
         condition_notes: document.getElementById("condition_notes").value.trim(),
         description: document.getElementById("description").value.trim(),
         cost_basis: parseFloat(document.getElementById("cost_basis").value) || null,
