@@ -118,6 +118,8 @@
         </select>
       </label>
       <label>Discount in dollars<input id="fDisc" type="number" min="0" step="0.01" placeholder="0.00" /></label>
+      <label>Shipping charged ($)<input id="fShip" type="number" min="0" step="0.01" placeholder="0.00" /></label>
+      <p id="discWarn" style="grid-column:1/-1;margin:0;color:#b3261e;font-weight:700;display:none;">The discount takes off the whole subtotal, so the total is $0.00. Clear the Discount box unless you are giving the items away.</p>
     </div>
 
     <div class="lines">
@@ -392,20 +394,22 @@
     const gross = lines.reduce((s, l) => s + l.qty * l.price, 0);
     const disc = Math.min(Math.max(Number($("fDisc").value) || 0, 0), gross);
     const tax = $("fHst").checked ? Math.round((gross - disc) * HST * 100) / 100 : 0;
-    return { lines, gross, disc, tax, total: gross - disc + tax };
+    const ship = Math.max(Number($("fShip").value) || 0, 0); // shipping is added after tax and is not taxed
+    return { lines, gross, disc, tax, ship, total: gross - disc + tax + ship };
   }
 
   // The same receipt as an email: plain tables with inline styles (email programs ignore everything else).
   function emailHtml(viewLink) {
-    const { lines, gross, disc, tax, total } = calc();
+    const { lines, gross, disc, tax, ship, total } = calc();
     const td = "padding:6px 4px;border-bottom:1px solid #ddd2c2;";
     const th = "font-size:11px;text-transform:uppercase;color:#6b5a48;border-bottom:2px solid #2e2118;padding:4px;";
     const rows = lines.map((l) => `<tr><td style="${td}">${esc(l.desc)}</td><td style="${td}text-align:center;">${l.qty}</td><td style="${td}text-align:right;">${money(l.price)}</td><td style="${td}text-align:right;">${money(l.qty * l.price)}</td></tr>`).join("");
     const tr = (a, b, st = "") => `<tr><td colspan="3" style="text-align:right;padding:3px 4px;${st}">${a}</td><td style="text-align:right;padding:3px 4px;${st}">${b}</td></tr>`;
     let tot = "";
-    if (disc > 0 || tax > 0) tot += tr("Subtotal", money(gross));
+    if (disc > 0 || tax > 0 || ship > 0) tot += tr("Subtotal", money(gross));
     if (disc > 0) tot += tr("Discount", "&minus;" + money(disc), "color:#c2452f;");
     if (tax > 0) tot += tr("HST (13%)", money(tax));
+    if (ship > 0) tot += tr("Shipping", money(ship));
     tot += tr("<b>Total (CAD)</b>", `<b>${money(total)}</b>`, "font-size:16px;");
     const pay = $("fPay").value, note = $("fNote").value.trim(), name = $("fName").value.trim();
     const code = $("fCode").value.trim().toUpperCase();
@@ -441,7 +445,7 @@
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: "pt", format: "letter", compress: true });
     const W = 612, M = 48, R = W - M;
-    const { lines, gross, disc, tax, total } = calc();
+    const { lines, gross, disc, tax, ship, total } = calc();
     const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
     const fill = (h) => doc.setFillColor(...rgb(h));
     const ink = (h) => doc.setTextColor(...rgb(h));
@@ -493,9 +497,10 @@
       ink(color || "#2e2118");
       doc.text(a, R - 150, y); doc.text(b, xAmt, y, { align: "right" }); y += big ? 20 : 16;
     };
-    if (disc > 0 || tax > 0) trow("Subtotal", pdfMoney(gross));
+    if (disc > 0 || tax > 0 || ship > 0) trow("Subtotal", pdfMoney(gross));
     if (disc > 0) trow("Discount", "-" + pdfMoney(disc), false, "#c2452f");
     if (tax > 0) trow("HST (13%)", pdfMoney(tax));
+    if (ship > 0) trow("Shipping", pdfMoney(ship));
     stroke("#2e2118"); doc.setLineWidth(1); doc.line(R - 150, y - 11, R, y - 11); y += 4;
     trow("Total (CAD)", pdfMoney(total), true);
     y += 4;
@@ -631,7 +636,7 @@
     try {
       // 1. Save the receipt so the customer's link can show it (no names/contacts beyond what is printed on it).
       const payload = {
-        no: $("fNo").value, date: $("fDate").value, name: $("fName").value.trim(), lines: c.lines, disc: c.disc, hst: $("fHst").checked,
+        no: $("fNo").value, date: $("fDate").value, name: $("fName").value.trim(), lines: c.lines, disc: c.disc, ship: c.ship, hst: $("fHst").checked,
         pay: $("fPay").value, note: $("fNote").value.trim(),
         coupon: { on: $("fCoupon").checked, code: $("fCode").value.trim().toUpperCase(), pct: Number($("fPct").value) || 10, until: $("fUntil").value },
       };
@@ -673,7 +678,7 @@
       return;
     }
     $("fNo").value = data.no || ""; $("fDate").value = data.date || ""; $("fName").value = data.name || "";
-    $("fPay").value = data.pay || ""; $("fDisc").value = data.disc ? Number(data.disc).toFixed(2) : "";
+    $("fPay").value = data.pay || ""; $("fDisc").value = data.disc ? Number(data.disc).toFixed(2) : ""; $("fShip").value = data.ship ? Number(data.ship).toFixed(2) : "";
     $("fHst").checked = !!data.hst; $("fNote").value = data.note || "";
     (data.lines || []).forEach((l) => addLine(l.desc, l.qty, l.price));
     const cp = data.coupon || {};
@@ -691,7 +696,9 @@
     const disc = Math.min(Math.max(Number($("fDisc").value) || 0, 0), gross);
     const after = gross - disc;
     const tax = $("fHst").checked ? Math.round(after * HST * 100) / 100 : 0;
-    const total = after + tax;
+    const ship = Math.max(Number($("fShip").value) || 0, 0);
+    const total = after + tax + ship;
+    $("discWarn").style.display = gross > 0 && disc >= gross ? "block" : "none";
 
     $("oNo").textContent = $("fNo").value;
     $("oDate").textContent = longDate($("fDate").value);
@@ -700,9 +707,10 @@
       ? lines.map((l) => `<tr><td>${esc(l.desc)}</td><td class="q">${l.qty}</td><td class="n">${money(l.price)}</td><td class="n">${money(l.qty * l.price)}</td></tr>`).join("")
       : `<tr><td colspan="4" style="color:#999;">Add the items above.</td></tr>`;
     let t = "";
-    if (disc > 0 || tax > 0) t += `<div><span>Subtotal</span><span>${money(gross)}</span></div>`;
+    if (disc > 0 || tax > 0 || ship > 0) t += `<div><span>Subtotal</span><span>${money(gross)}</span></div>`;
     if (disc > 0) t += `<div class="disc"><span>Discount</span><span>&minus;${money(disc)}</span></div>`;
     if (tax > 0) t += `<div><span>HST (13%)</span><span>${money(tax)}</span></div>`;
+    if (ship > 0) t += `<div><span>Shipping</span><span>${money(ship)}</span></div>`;
     t += `<div class="grand"><span>Total (CAD)</span><span>${money(total)}</span></div>`;
     $("oTotals").innerHTML = t;
     const pay = $("fPay").value;
