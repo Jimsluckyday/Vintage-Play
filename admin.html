@@ -181,8 +181,10 @@
     <div class="section" data-tab="orders">
       <h2>Customers (<span id="customerCount">0</span>)</h2>
       <p class="hint">Built from the order list: orders from the same email (or the same name, when there's no email) are added up. <strong>Spent</strong> counts orders you've marked <em>Fulfilled</em> (paid and done); <strong>Open</strong> is New/Contacted orders still waiting. Cancelled orders are ignored. Sales made outside the site (Kijiji, in person) only show here if they came in as an order.</p>
-      <details id="offlineSaleBox" style="margin:0.5rem 0 0.9rem;">
-        <summary style="cursor:pointer;font-weight:700;">+ Log an offline sale (Kijiji, eBay, Facebook, in person...)</summary>
+      <button type="button" class="btn" id="osOpenBtn" style="margin:0.5rem 0 0.9rem;">+ Log an offline sale (Kijiji, eBay, Facebook, in person...)</button>
+      <div id="offlineSaleBox" hidden style="position:fixed;inset:0;z-index:9000;background:rgba(30,20,12,0.55);overflow:auto;padding:1rem;">
+      <div style="background:#fffaf0;border:2px solid #2e2118;border-radius:8px;max-width:56rem;margin:1rem auto;padding:1rem 1.2rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;"><h2 style="margin:0;">Log an offline sale</h2><button type="button" class="btn secondary" id="osCloseBtn" style="margin:0;">Close</button></div>
         <p class="hint">Records the sale, takes the item out of stock and adds the buyer to this list. Name and contact are optional: a one-time Kijiji buyer can be just "Kijiji buyer". Use this any time something has to come off the site, whether it sold, or you are taking it out and counting it as a sale. Cost each is the real cost when the item has one, otherwise 25% of its price (your rule for anything bought before the site); you can change it per line.</p>
         <div style="display:flex;flex-wrap:wrap;gap:0.75rem;">
           <div><label for="osName">Customer name</label><input type="text" id="osName" style="max-width:14rem;" /></div>
@@ -203,7 +205,8 @@
         <p class="hint">Optional: for eBay and other shipped sales. The fee and label are saved as expenses (Expenses tab) and the shipping is kept with the sale. Sales tax that eBay collects is not yours, so leave it out. Leave all three blank for Kijiji or in-person sales.</p>
         <p class="error-text" id="osError" hidden></p>
         <button type="button" class="btn" id="osRecordBtn">Record sale &amp; remove from inventory</button>
-      </details>
+      </div>
+      </div>
       <input type="search" id="customerSearch" placeholder="Search customers by name or email..." style="max-width:22rem;" />
       <p class="hint" id="customerSummary" style="font-weight:700;margin-top:0.6rem;"></p>
       <div id="customerList"></div>
@@ -2368,6 +2371,23 @@
       osRender();
     });
     document.getElementById("osDate").value = new Date().toISOString().slice(0, 10);
+    // The sale form is a pop-up so it can be opened from any tab (the Customers button, or the Sell button on a held item).
+    document.body.appendChild(document.getElementById("offlineSaleBox"));
+    function openSaleForm(preloadIds, who) {
+      document.getElementById("offlineSaleBox").hidden = false;
+      (preloadIds || []).forEach((id) => {
+        const item = items.find((i) => String(i.id) === String(id));
+        if (!item || Number(item.quantity) <= 0 || item.status === "sold") return;
+        if (!osLines.find((l) => l.item.id === item.id)) osLines.push({ item, qty: 1, price: Number(item.asking_price) || 0, cost: saleCost(item) });
+      });
+      if (who && !document.getElementById("osName").value) document.getElementById("osName").value = who;
+      osRender();
+      document.getElementById("offlineSaleBox").scrollTop = 0;
+    }
+    function closeSaleForm() { document.getElementById("offlineSaleBox").hidden = true; }
+    document.getElementById("osOpenBtn").addEventListener("click", () => openSaleForm());
+    document.getElementById("osCloseBtn").addEventListener("click", closeSaleForm);
+    document.getElementById("offlineSaleBox").addEventListener("mousedown", (e) => { if (e.target.id === "offlineSaleBox") closeSaleForm(); });
     document.getElementById("osRecordBtn").addEventListener("click", async () => {
       const btn = document.getElementById("osRecordBtn");
       if (btn.disabled) return;
@@ -2412,7 +2432,7 @@
       ["osShip", "osFee", "osLabelCost"].forEach((id) => { document.getElementById(id).value = ""; });
       if (typeof loadExpenses === "function" && (extras.fee || extras.label)) loadExpenses();
       document.getElementById("osName").value = ""; document.getElementById("osContact").value = ""; document.getElementById("osDate").value = new Date().toISOString().slice(0, 10);
-      document.getElementById("offlineSaleBox").open = false;
+      closeSaleForm();
     }
 
     function renderOrderList(orders) {
@@ -2589,7 +2609,8 @@
           <div><strong>${escapeHtml(i.title)}</strong>${Number(i.quantity) > 1 ? ` &times;${Number(i.quantity)}` : ""} &nbsp; <span class="hint" style="margin:0;">${who ? `for ${escapeHtml(who)}` : "buyer not named"}</span></div>
           <div>${status}</div>
           <div class="btn-row" style="margin-top:0.35rem;">
-            <button type="button" class="btn" style="margin-top:0;padding:0.25rem 0.6rem;font-size:0.8rem;" data-hold-act="sell" data-id="${i.id}">Sell (Offline)</button>
+            <button type="button" class="btn" style="margin-top:0;padding:0.25rem 0.6rem;font-size:0.8rem;" data-hold-act="sell" data-id="${i.id}">Sell (log the sale)</button>
+            <button type="button" class="btn secondary" style="margin-top:0;padding:0.25rem 0.6rem;font-size:0.8rem;" data-hold-act="done" data-id="${i.id}">Already sold: remove from hold</button>
             <button type="button" class="btn secondary" style="margin-top:0;padding:0.25rem 0.6rem;font-size:0.8rem;" data-hold-act="extend" data-id="${i.id}">Extend</button>
             <button type="button" class="btn secondary" style="margin-top:0;padding:0.25rem 0.6rem;font-size:0.8rem;" data-hold-act="release" data-id="${i.id}">Release (put back on sale)</button>
           </div>
@@ -2603,7 +2624,16 @@
       const item = items.find((i) => i.id === id);
       if (!item) return;
       const act = btn.dataset.holdAct;
-      if (act === "sell") { sellItem(id); return; }
+      if (act === "sell") { openSaleForm([id], holdWhoOf(item)); return; }
+      if (act === "done") {
+        if (!confirm(`Remove "${item.title}" from the hold list because it is ALREADY SOLD and the sale is already recorded?\n\nThis marks it sold with no units left and takes it off hold. It does NOT record another sale and it does NOT go back on sale.\n\nOK = remove it. Cancel = leave it.`)) return;
+        btn.disabled = true;
+        const { error } = await supabaseClient.from("items").update({ quantity: 0, status: "sold", on_hold_at: null, internal_notes: stripMeetupHold(item.internal_notes || "") }).eq("id", id);
+        if (error) { notify(`NOT DONE: ${error.message}`, true); btn.disabled = false; return; }
+        notify(`DONE: "${item.title}" is marked sold and off hold. No new sale was recorded.`);
+        await loadItems();
+        return;
+      }
       if (act === "release") {
         if (!confirm(`Put "${item.title}" back on sale? The buyer will no longer be held an item.`)) return;
         btn.disabled = true;
