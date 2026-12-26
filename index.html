@@ -2011,19 +2011,16 @@
     });
 
     // --- Make an offer ---
-    // The lowest offer we take is 75% of the price under $100 and 80% from $100 up. The database applies the same rule (send_offer),
-    // so this is only the friendly front door: a lower offer is turned away here and nothing is saved or emailed.
-    // Offers are never accepted automatically; each one waits for the owner in admin.
+    // The lowest-offer rule is NOT in this file on purpose: only the database (send_offer) knows it, and it never says the number,
+    // so a buyer cannot read it or work it out from one rejection. A too-low offer is turned away politely and nothing is saved or
+    // emailed. Offers are never accepted automatically; each one waits for the owner in admin.
     const OFFER_MIN_PRICE = 10;
     let offerItem = null;
-    function offerFloor(item) {
-      const price = Number(item.asking_price);
-      return Math.round(price * (price >= 100 ? 0.8 : 0.75) * 100) / 100;
-    }
+    const OFFER_TOO_LOW_MSG = "Thank you so much for the offer! That one is a little lower than we can do on this item. You're welcome to send another offer, or email info@vintageplay.ca and we'll let you know what might work.";
     function canOffer(item) {
       // item.no_offers is only present once the setup SQL has been run; "=== false" keeps the button hidden until then.
       return !!item && item.status === "available" && item.no_offers === false && Number(item.quantity) > 0 &&
-        Number(item.asking_price) >= OFFER_MIN_PRICE && offerFloor(item) < effectivePrice(item) - 0.005;
+        Number(item.asking_price) >= OFFER_MIN_PRICE;
     }
     function setupOffer(item) {
       offerItem = canOffer(item) ? item : null;
@@ -2038,7 +2035,7 @@
       box.hidden = !box.hidden;
       if (box.hidden) return;
       document.getElementById("lbOfferHint").textContent =
-        `The lowest offer we can consider on this one is $${offerFloor(offerItem).toFixed(2)}. We review every offer and reply by email or phone, usually within a day. Nothing is reserved until we confirm.`;
+        "Make us an offer! We look at every one personally and reply by email or phone, usually within a day. Nothing is reserved until we confirm.";
       try {
         document.getElementById("lbOfferName").value = document.getElementById("lbOfferName").value || localStorage.getItem("vpc_offer_name") || "";
         document.getElementById("lbOfferContact").value = document.getElementById("lbOfferContact").value || localStorage.getItem("vpc_offer_contact") || "";
@@ -2055,14 +2052,9 @@
       const contact = document.getElementById("lbOfferContact").value.trim();
       const note = document.getElementById("lbOfferNote").value.trim();
       const price = Number(item.asking_price);
-      const floor = offerFloor(item);
       if (!(amount > 0)) { statusEl.textContent = "Please enter the amount you would like to offer."; return; }
       if (!name || !contact) { statusEl.textContent = "Please add your name and an email or phone number so we can reply."; return; }
       if (amount >= price) { statusEl.textContent = `That is at or above the price ($${price.toFixed(2)}). Use Add to Cart to buy it at the listed price.`; return; }
-      if (amount < floor) {
-        statusEl.textContent = `Thanks for the offer. The lowest we can accept on this one is $${floor.toFixed(2)}.`;
-        return;
-      }
       btn.disabled = true;
       statusEl.textContent = "Sending...";
       let result = null;
@@ -2078,7 +2070,8 @@
       if (!result || !result.ok) {
         const why = result && result.reason;
         statusEl.textContent =
-          why === "too_low" ? `Thanks for the offer. The lowest we can accept on this one is $${Number(result.min).toFixed(2)}.` :
+          why === "too_low" ? OFFER_TOO_LOW_MSG :
+          why === "try_message" ? "We've had a few offers from you on this one. Please email info@vintageplay.ca and we'll be happy to talk it through." :
           why === "duplicate" ? "You already have an offer waiting on this item. We'll reply soon." :
           why === "too_many" ? "That's a lot of offers in one day. Please give us a little time to reply to the others." :
           why === "unavailable" ? "Sorry, this item just became unavailable." :
