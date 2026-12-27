@@ -2471,6 +2471,7 @@
                 : `<button class="btn" data-order-sold="${order.id}">Record sale &amp; remove from inventory</button>`}
               <button class="btn" data-order-pick="${order.id}">Pick list</button>
               <button class="btn" data-order-receipt="${order.id}">Receipt</button>
+              ${order.inventory_removed_at || order.status === "cancelled" ? "" : `<button class="btn" data-order-hold="${order.id}" title="Take this order's items off the shop for this buyer until a date. They stay in inventory (not sold) and show under Held for buyers.">Hold items for this buyer</button>`}
               ${order.inventory_removed_at ? "" : `<button class="btn secondary" data-order-cardlink="${order.id}" title="Make a Square debit/credit payment link for this order, with shipping">Card payment link</button>`}
               <button class="btn danger" data-order-delete="${order.id}">Delete</button>
             </div>
@@ -2503,6 +2504,17 @@
         btn.addEventListener("click", async () => {
           const order = orders.find((o) => String(o.id) === btn.dataset.orderSold);
           if (order) await recordOrderSale(order);
+        })
+      );
+      listEl.querySelectorAll("[data-order-hold]").forEach((btn) =>
+        btn.addEventListener("click", async () => {
+          const order = orders.find((o) => String(o.id) === btn.dataset.orderHold);
+          if (!order) return;
+          const ids = [...new Set((order.items || []).map((i) => i.id).filter(Boolean))];
+          if (!ids.length) { notify("NOT DONE: this order has no items linked to your inventory.", true); return; }
+          btn.disabled = true;
+          await holdForBuyer(ids, order.customer_name || "", `Hold the items on this order for ${order.customer_name || "the buyer"}.`);
+          btn.disabled = false;
         })
       );
       listEl.querySelectorAll("[data-order-receipt]").forEach((btn) =>
@@ -2578,6 +2590,41 @@
       let n = parseInt(r, 10);
       if (!(n >= 1)) n = 2;
       return Math.min(30, n);
+    }
+    // Put one or more in-stock listings on a meet-up hold for a buyer: asks who and for how many days, takes them off the shop,
+    // keeps them in inventory (NOT sold) and writes the hold note that the "Held for buyers" list reads.
+    async function holdForBuyer(ids, defaultWho, heading) {
+      try {
+        const { data: fresh, error } = await supabaseClient.from("items").select("id,title,status,quantity,on_hold_at,internal_notes").in("id", ids);
+        if (error) throw error;
+        const ok = [], bad = [];
+        ids.forEach((id) => {
+          const it = (fresh || []).find((x) => x.id === id);
+          if (!it) { bad.push("an item that is no longer in inventory"); return; }
+          if (it.status !== "available" || Number(it.quantity) < 1) bad.push(`"${it.title}" is sold or out of stock`);
+          else if (it.on_hold_at) bad.push(`"${it.title}" is already on hold`);
+          else ok.push(it);
+        });
+        if (!ok.length) { notify("NOT DONE: " + (bad.join("; ") || "nothing to hold") + ".", true); return; }
+        const list = ok.map((it) => `- ${it.title}${Number(it.quantity) > 1 ? ` (${it.quantity} in stock: the whole listing comes off the shop)` : ""}`).join("\n");
+        const whoRaw = prompt(`${heading}\n\n${list}${bad.length ? `\n\nSkipped: ${bad.join("; ")}.` : ""}\n\nWho is the hold for? (their name)`, defaultWho || "");
+        if (whoRaw === null) return;
+        const who = whoRaw.replace(/[\]\[(),:]/g, " ").replace(/\s+/g, " ").trim() || "the buyer";
+        const days = askHoldDays(`Hold for ${who}.`);
+        if (days === null) return;
+        const until = addDaysStr(days);
+        const marker = `[[MEETUP-HOLD for ${who} (hold requested ${localDateStr(new Date())}): sold in principle, waiting for the meet-up and the cash; HOLD-UNTIL ${until}]]`;
+        const done = [], failed = [];
+        for (const it of ok) {
+          const upd = await supabaseClient.from("items").update({ on_hold_at: new Date().toISOString(), internal_notes: `${it.internal_notes ? it.internal_notes + " " : ""}${marker}` }).eq("id", it.id);
+          if (upd.error) failed.push(`"${it.title}": ${upd.error.message}`); else done.push(it.title);
+        }
+        if (failed.length) notify(`PARTLY DONE: held ${done.length}, failed: ${failed.join("; ")}`, true);
+        else notify(`DONE: ${done.join("; ")} on hold for ${who} until ${prettyDate(until)}. Off the shop, still in your inventory, NOT sold. Find it under Orders > Held for buyers: use Sell (log the sale) when the cash is in your hands.` + (bad.length ? ` Skipped: ${bad.join("; ")}.` : ""));
+        await loadItems();
+      } catch (err) {
+        notify(`NOT DONE: ${err.message || err}`, true);
+      }
     }
     function renderHolds() {
       const listEl = document.getElementById("holdList");
@@ -3514,7 +3561,8 @@
               <button class="btn secondary" data-action="toggle-price-checked" data-id="${item.id}">${item.price_checked_at ? "Clear Price-Checked" : "Mark Price Checked Today"}</button>
               ${isRepair(item)
                 ? `<button class="btn" data-action="repaired" data-id="${item.id}">Repaired - back for sale</button>`
-                : `<button class="btn secondary" data-action="toggle-hold" data-id="${item.id}">${!item.on_hold_at ? "Hold" : isPendingCheck(item) ? (isPhotoChecked(item) ? "Put on sale" : "Release without check") : "Release Hold"}</button><button class="btn secondary" data-action="mark-repair" data-id="${item.id}">Needs Repair</button>`}
+                : `<button class="btn secondary" data-action="toggle-hold" data-id="${item.id}">${!item.on_hold_at ? "Hold (no buyer)" : isPendingCheck(item) ? (isPhotoChecked(item) ? "Put on sale" : "Release without check") : "Release Hold"}</button><button class="btn secondary" data-action="mark-repair" data-id="${item.id}">Needs Repair</button>`}
+              ${!isRepair(item) && !item.on_hold_at && item.status !== "sold" && Number(item.quantity) > 0 ? `<button class="btn" data-action="hold-buyer" data-id="${item.id}" title="Take it off the shop for a buyer until a date. It stays in inventory (not sold) and shows under Orders > Held for buyers.">Hold for a buyer</button>` : ""}
             </div>
             <div class="btn-row">
               <span class="meta" style="align-self:center;">Post to:</span>
@@ -3557,6 +3605,15 @@
           const item = items.find((i) => i.id === btn.dataset.id);
           if (item && isPendingCheck(item) && !isPhotoChecked(item) && !confirm(`Put "${item.title}" on sale before its edition and price are checked?`)) return;
           toggleFlag(btn.dataset.id, "on_hold_at");
+        })
+      );
+      listEl.querySelectorAll('[data-action="hold-buyer"]').forEach((btn) =>
+        btn.addEventListener("click", async () => {
+          const item = items.find((i) => i.id === btn.dataset.id);
+          if (!item) return;
+          btn.disabled = true;
+          await holdForBuyer([item.id], "", "Hold this item for a buyer.");
+          btn.disabled = false;
         })
       );
       listEl.querySelectorAll('[data-action="mark-repair"]').forEach((btn) =>
