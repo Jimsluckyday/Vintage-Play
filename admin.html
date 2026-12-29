@@ -2150,7 +2150,8 @@
         }
         const remaining = Number(x.item.quantity) - x.qty;
         const updates = remaining > 0 ? { quantity: remaining } : { quantity: 0, status: "sold" };
-      if (/\[\[MEETUP-HOLD/.test(item.internal_notes || "")) { updates.on_hold_at = null; updates.internal_notes = stripMeetupHold(item.internal_notes); }
+        // A sold item must also leave the "Held for buyers" list: clear the meet-up hold when the last unit goes.
+        if (remaining <= 0 && /\[\[MEETUP-HOLD/.test(x.item.internal_notes || "")) { updates.on_hold_at = null; updates.internal_notes = stripMeetupHold(x.item.internal_notes); }
         const { error: itemError } = await supabaseClient.from("items").update(updates).eq("id", x.item.id);
         if (itemError) {
           alert(`Sale recorded, but couldn't update stock for "${x.item.title}": ${itemError.message}. Fix that listing by hand.`);
@@ -2393,7 +2394,9 @@
       if (btn.disabled) return;
       const label = btn.innerHTML;
       btn.disabled = true; btn.textContent = "Recording... please wait";
-      try { await osRecord(); } finally { btn.disabled = false; btn.innerHTML = label; }
+      try { await osRecord(); }
+      catch (e) { alert("Something went wrong while recording this sale: " + (e && e.message ? e.message : e) + "\n\nThe sale may already be saved even though the stock did not change. Check Sales and the item BEFORE trying again, so it is not recorded twice."); }
+      finally { btn.disabled = false; btn.innerHTML = label; }
     });
     async function osRecord() {
       const err = document.getElementById("osError");
