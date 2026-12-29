@@ -84,6 +84,7 @@
           <option value="plain">Look: photo only (no frame or words)</option>
         </select>
         <select id="fitSel" aria-label="Picture zoom" style="margin-top:0.4rem;">
+          <option value="auto">Zoom: automatic (whole photo when filling would cut off too much)</option>
           <option value="fill">Zoom: fill the whole area</option>
           <option value="whole">Zoom: show the whole photo</option>
         </select>
@@ -241,7 +242,9 @@
       const barBottom = H - 184, by = title ? barBottom - bh : H - 288;
       // the photo, zoomed in to fill its area (no mat, no coloured frame, just a thin outline)
       let fx = 50, fy = 190, fw = 980, fh = Math.min(860, by - 20 - fy);
-      const fit = $("fitSel").value;
+      let fit = $("fitSel").value;
+      // automatic: fill the area unless that would cut away more than a quarter of the photo (wide box tops, tall posters)
+      if (fit === "auto") { if (im) { const rF = Math.max(fw / im.width, fh / im.height); fit = Math.min(fw / (im.width * rF), fh / (im.height * rF)) < 0.75 ? "whole" : "fill"; } else fit = "fill"; }
       // "show the whole photo": the frame shrinks to the photo's own shape, so there are no white bars at the sides
       if (im && fit === "whole") { const r0 = Math.min(fw / im.width, fh / im.height), w0 = Math.round(im.width * r0), h0 = Math.round(im.height * r0); fx += Math.round((fw - w0) / 2); fy += Math.round((fh - h0) / 2); fw = w0; fh = h0; }
       g.fillStyle = INK; rr(g, fx + 8, fy + 8, fw, fh, 12); g.fill();
