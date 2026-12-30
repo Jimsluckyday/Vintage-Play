@@ -42,7 +42,8 @@ export async function onRequestGet({ env, request, waitUntil }) {
   } catch (e) {
     return new Response("Sitemap temporarily unavailable", { status: 503, headers: { "retry-after": "600" } });
   }
-  const urls = [`<url><loc>${SITE}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`];
+  const urls = [`<url><loc>${SITE}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`,
+    `<url><loc>${SITE}/returns</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>`];
   for (const c of categories) {
     urls.push(`<url><loc>${esc(`${SITE}/?category=${encodeURIComponent(c.slug)}`)}</loc><changefreq>daily</changefreq><priority>0.8</priority></url>`);
   }
