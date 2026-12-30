@@ -185,6 +185,21 @@
 
 <script>
   const SITE = "https://www.vintageplay.ca";
+  // The logo, drawn onto the dark header colour and kept as a small JPEG so the PDF can show it (the PDF is drawn
+  // by code, not printed from this page). Loaded as soon as the page opens; if it can't load, the PDF falls back to the shop name in text.
+  let LOGO_JPG = null;
+  (function loadPdfLogo() {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const h = 260, w = Math.round(img.naturalWidth * h / img.naturalHeight);
+        const c = document.createElement("canvas"); c.width = w; c.height = h;
+        const g = c.getContext("2d"); g.fillStyle = "#241a12"; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+        LOGO_JPG = { url: c.toDataURL("image/jpeg", 0.92), w, h };
+      } catch (e) { /* keep the text header */ }
+    };
+    img.src = "logo.png";
+  })();
   const HST = 0.13;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -424,7 +439,10 @@
         <div style="font-size:11px;color:#6b5a48;margin-top:10px;">Or type the code in the cart at vintageplay.ca. One use per code${until ? `, good until ${esc(until)}` : ""}. Can't be combined with other sales (the best discount applies).</div>
       </div>` : "";
     return `<div style="max-width:620px;margin:0 auto;font-family:Arial,Helvetica,sans-serif;color:#2e2118;background:#fffaf0;border:1px solid #cfc6b8;">
-      <div style="background:#241a12;padding:16px 20px;"><span style="font-size:20px;font-weight:bold;color:#e2a63b;letter-spacing:1px;">VINTAGE PLAY COLLECTABLES</span><span style="float:right;font-size:18px;font-weight:bold;color:#e2a63b;">RECEIPT</span></div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#241a12;"><tr>
+        <td style="padding:10px 20px;"><img src="${SITE}/logo.png" alt="VINTAGE PLAY COLLECTABLES" height="64" style="height:64px;width:auto;border:0;display:block;font-size:20px;font-weight:bold;color:#e2a63b;letter-spacing:1px;" /></td>
+        <td align="right" style="padding:10px 20px;font-size:18px;font-weight:bold;color:#e2a63b;font-family:Arial,Helvetica,sans-serif;">RECEIPT</td>
+      </tr></table>
       <div style="padding:16px 20px;">
         <div style="font-size:13px;line-height:1.5;"><b>Receipt ${esc($("fNo").value)}</b> &middot; ${esc(longDate($("fDate").value))}${name ? `<br />For: ${esc(name)}` : ""}<br />Brampton, Ontario &middot; www.vintageplay.ca</div>
         ${viewLink ? `<div style="margin-top:14px;"><a href="${viewLink}" style="background:#c2452f;color:#ffffff;text-decoration:none;font-weight:bold;padding:9px 18px;border-radius:6px;display:inline-block;">Open your receipt online (QR code, save as PDF)</a></div>` : ""}
@@ -457,10 +475,17 @@
     const ensure = (h) => { if (y + h > 745) { doc.addPage(); y = M; } };
 
     // header band
-    fill("#241a12"); doc.rect(M, y, R - M, 58, "F");
-    bold(); doc.setFontSize(17); ink("#e2a63b"); doc.text("VINTAGE PLAY COLLECTABLES", M + 16, y + 36);
-    doc.setFontSize(20); doc.text("RECEIPT", R - 16, y + 36, { align: "right" });
-    y += 58 + 24;
+    const band = LOGO_JPG ? 78 : 58;
+    fill("#241a12"); doc.rect(M, y, R - M, band, "F");
+    bold(); ink("#e2a63b");
+    if (LOGO_JPG) {
+      const lh = band - 12, lw = lh * LOGO_JPG.w / LOGO_JPG.h;
+      doc.addImage(LOGO_JPG.url, "JPEG", M + 12, y + 6, lw, lh);
+    } else {
+      doc.setFontSize(17); doc.text("VINTAGE PLAY COLLECTABLES", M + 16, y + 36);
+    }
+    doc.setFontSize(20); doc.text("RECEIPT", R - 16, y + band / 2 + 7, { align: "right" });
+    y += band + 24;
 
     // receipt info + shop
     ink("#2e2118"); bold(); doc.setFontSize(11); doc.text("Receipt " + $("fNo").value, M, y);
