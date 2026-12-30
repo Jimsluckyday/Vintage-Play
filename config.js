@@ -1,6 +1,6 @@
 // Bump this by 1 every time this file (or admin.html/index.html) is redeployed.
 // Lets the page detect and warn if the browser is running a stale cached copy.
-const LOCAL_VERSION = "210";
+const LOCAL_VERSION = "211";
 
 // Public site URL — used in the Kijiji/FB listing generator to point buyers back to the full catalog.
 const SITE_URL = "https://www.vintageplay.ca";
@@ -42,6 +42,19 @@ const CONTACT_EMAIL = "info@vintageplay.ca";
 // Where new order-request emails are sent. Forwards (Cloudflare Email Routing)
 // to the dedicated sales inbox, so orders stand out and that inbox stays private.
 const ORDER_NOTIFY_EMAIL = "orders@vintageplay.ca";
+
+// Phone alert: tells the owner's phone (through /api/notify and the ntfy app) that something just came in. It carries no
+// customer details and can never hold up or break an order: if it fails, the order email and the admin record are still there.
+function pushAlert(kind, info) {
+  try {
+    fetch("/api/notify", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(Object.assign({ kind }, info || {})),
+      keepalive: true,
+    }).catch(() => {});
+  } catch (e) { /* ignore */ }
+}
 
 // Additional manual payment options shown in the cart's "How to Pay" section.
 const ETRANSFER_EMAIL = "Jamesherder@yahoo.ca";

@@ -41,6 +41,7 @@
       </div>
       <div class="top-links">
         <button type="button" class="btn secondary" id="thanksQuickBtn">Thank-you coupons</button>
+        <button type="button" class="btn secondary" id="testAlertBtn" title="Sends a test notice to your phone (the ntfy app)">Test phone alert</button>
         <a class="btn secondary" href="/ad" target="_blank" rel="noopener">Ad maker</a>
         <a class="btn secondary" href="/post" target="_blank" rel="noopener">Post maker</a>
         <a class="btn secondary" href="/receipt.html" target="_blank" rel="noopener">Print receipt</a>
@@ -2876,6 +2877,22 @@
       showAdmin();
     });
 
+    // Sends a test notice to the owner's phone so the phone alerts can be checked any time.
+    document.getElementById("testAlertBtn").addEventListener("click", async () => {
+      const b = document.getElementById("testAlertBtn");
+      b.disabled = true;
+      try {
+        const r = await fetch("/api/notify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "test" }) });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.ok) notify("DONE: test alert sent. Your phone should buzz within a few seconds. If it doesn't, check that the topic in the ntfy app is the same one saved in Cloudflare.");
+        else if (j.reason === "not_configured") notify("NOT DONE: phone alerts aren't switched on yet. The NTFY_TOPIC setting still needs to be added in Cloudflare (Pages > Settings > Variables and Secrets).", true);
+        else if (r.status === 429) notify("NOT DONE: too many test alerts just now. Wait ten minutes and try again.", true);
+        else notify("NOT DONE: the alert didn't go through (" + (j.reason || j.error || r.status) + ").", true);
+      } catch (e) {
+        notify("NOT DONE: " + (e.message || e), true);
+      }
+      b.disabled = false;
+    });
     document.getElementById("logoutBtn").addEventListener("click", async () => {
       await supabaseClient.auth.signOut();
       showLogin();

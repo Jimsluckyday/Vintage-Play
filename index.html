@@ -2120,6 +2120,7 @@
         return;
       }
       try { localStorage.setItem("vpc_offer_name", name); localStorage.setItem("vpc_offer_contact", contact); } catch (e) { /* ignore */ }
+      pushAlert("offer", { title: item.title, offer: amount, price });
       // Tell the owner by email too (admin keeps the full record). The offer is already saved, so a failed email does not matter.
       try {
         const pct = Math.round((amount / price) * 100);
@@ -2319,6 +2320,7 @@
         return;
       }
       try { localStorage.setItem("vpc_offer_name", name); localStorage.setItem("vpc_offer_contact", contact); } catch (e) { /* ignore */ }
+      pushAlert("lot_offer", { items: result.units, offer: amount, price: Number(result.price) });
       try {
         const pct = Math.round((amount / Number(result.price)) * 100);
         await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
@@ -2604,6 +2606,11 @@
         ({ error: dbError } = await supabaseClient.from("orders").insert({ items: orderItems, total }));
       }
 
+      pushAlert("order", {
+        items: lines.reduce((s, l) => s + l.qty, 0),
+        total,
+        delivery: (() => { try { return wantsShipping() ? "ship" : "pickup"; } catch (e) { return ""; } })(),
+      });
       let emailOk = true;
       try {
         await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
@@ -2726,6 +2733,7 @@
         promo_code: result.promo_code,
         discount_total: discount > 0.004 ? Math.round(discount * 100) / 100 : null,
       });
+      pushAlert("card", { items: result.lines.reduce((s, l) => s + l.qty, 0), total: result.total, delivery: result.shipping ? "ship" : "pickup" });
       try {
         await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
           message: [
