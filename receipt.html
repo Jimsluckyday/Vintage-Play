@@ -69,6 +69,8 @@
     .totals .disc { color: var(--brick); font-weight: 700; }
     .pay { padding: 0.1in 0.25in 0; font-size: 9.5pt; display: flex; justify-content: space-between; gap: 0.2in; }
     .note { padding: 0.06in 0.25in 0; font-size: 9pt; color: var(--ink-soft); white-space: pre-wrap; }
+    .policy { padding: 0.1in 0.25in 0; font-size: 7.5pt; line-height: 1.35; color: var(--ink-soft); }
+    .policy b { color: var(--ink); }
     .thanks { margin-top: 0.14in; background: var(--teal); color: #fff; text-align: center; font-weight: 800; font-size: 10pt; letter-spacing: 0.03em; padding: 0.07in 0; }
 
     .cutline { margin: 0.28in 0 0.1in; text-align: center; font-size: 7.5pt; color: #999; letter-spacing: 0.08em; border-top: 0.75px dashed #9a9a9a; padding-top: 0.04in; }
@@ -177,6 +179,7 @@
       <div class="totals" id="oTotals"></div>
       <div class="pay"><span id="oPay"></span><span id="oContact"></span></div>
       <div class="note" id="oNote"></div>
+      <div class="policy" id="oPolicy"></div>
       <div class="thanks">Thank you for supporting a small shop!</div>
     </div>
 
@@ -200,6 +203,10 @@
     };
     img.src = "logo.png";
   })();
+  // The returns policy printed on every receipt (PDF, email, print and the online copy). Same rules as the Returns & Warranty
+  // panel on the shop, in short form: if the shop's policy changes, change it here too.
+  const RETURNS_TITLE = "Returns & warranty";
+  const RETURNS_TEXT = "Tested items (consoles, games and electronics) that don't work as described: tell us within 7 days of pickup or delivery and we'll repair, replace or refund them. Shipped items that arrive damaged or not as described: tell us within 7 days of delivery and we'll replace them or refund you, including shipping. We don't accept returns for change of mind. For local pickup, please look the item over before you pay. To return an item, email info@vintageplay.ca with your name, the item and a photo of the problem; we pay return shipping when an item is faulty or not as described. Refunds are issued within 5 business days after we receive the item back, to the way you paid.";
   const HST = 0.13;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -452,6 +459,7 @@
         </table>
         ${pay ? `<div style="font-size:13px;margin-top:10px;"><b>Paid by:</b> ${esc(pay)}</div>` : ""}
         ${note ? `<div style="font-size:13px;color:#6b5a48;margin-top:6px;white-space:pre-wrap;">${esc(note)}</div>` : ""}
+        <div style="font-size:11px;color:#6b5a48;margin-top:14px;line-height:1.45;"><b style="color:#2e2118;">${esc(RETURNS_TITLE)}.</b> ${esc(RETURNS_TEXT)}</div>
         ${coupon}
       </div>
       <div style="background:#2f7d78;color:#ffffff;text-align:center;font-weight:bold;font-size:14px;padding:10px;">Thank you for supporting a small shop!</div>
@@ -535,6 +543,13 @@
     const note = $("fNote").value.trim();
     if (note) { ink("#6b5a48"); const nl = doc.splitTextToSize(note, R - M); doc.text(nl, M, y); y += nl.length * 13 + 4; }
     y += 6;
+
+    // returns and warranty (small print)
+    ensure(72);
+    bold(); doc.setFontSize(8); ink("#2e2118"); doc.text(RETURNS_TITLE, M, y); y += 11;
+    norm(); doc.setFontSize(7.5); ink("#6b5a48");
+    const rl = doc.splitTextToSize(RETURNS_TEXT, R - M);
+    doc.text(rl, M, y); y += rl.length * 9.5 + 10;
 
     // thank-you band
     ensure(40);
@@ -742,6 +757,7 @@
     $("oPay").innerHTML = pay ? `<b>Paid by:</b> ${esc(pay)}` : "";
     $("oContact").textContent = $("fContact").value.trim();
     $("oNote").textContent = $("fNote").value.trim();
+    $("oPolicy").innerHTML = `<b>${esc(RETURNS_TITLE)}.</b> ${esc(RETURNS_TEXT)}`;
 
     // coupon strip
     const on = $("fCoupon").checked;
