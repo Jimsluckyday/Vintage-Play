@@ -7,7 +7,7 @@
 // Needs one Pages environment variable: NTFY_TOPIC (add it as a Secret). It is the long private topic name the
 // phone app is subscribed to; anyone who knows it could read the alerts, so it is never put in the site's code.
 // Optional: NTFY_SERVER (defaults to https://ntfy.sh).
-// Safeguards: only the shop's own pages may call it, the text is built here from a few validated fields (nothing a
+// Safeguards: only the shop's own pages (same address as the function) may call it, the text is built here from a few validated fields (nothing a
 // visitor types is passed on except an item title, trimmed), and each visitor is limited to a handful of alerts per 10 minutes.
 const SITE = "https://www.vintageplay.ca";
 const MAX_ALERTS_PER_WINDOW = 8;
@@ -20,8 +20,13 @@ function json(data, status = 200) {
   });
 }
 
-const originOk = (o) =>
-  !!o && (o === "https://www.vintageplay.ca" || o === "https://vintageplay.ca" || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o));
+// Only the shop's own pages may call this: the request must come from the same address the function itself is served on
+// (the apex, www and any Cloudflare address all work), or from a local test page. Other websites are turned away.
+const originOk = (o, requestUrl) => {
+  if (!o) return false;
+  try { if (o === new URL(requestUrl).origin) return true; } catch (e) { /* fall through */ }
+  return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
+};
 const clean = (s, n) => String(s == null ? "" : s).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
 const num = (v, max) => { const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= max ? n : null; };
 const money = (n) => "$" + n.toFixed(2);
@@ -63,7 +68,7 @@ function describe(b) {
 }
 
 export async function onRequestPost({ request, env }) {
-  if (!originOk(request.headers.get("origin"))) return json({ error: "not allowed" }, 403);
+  if (!originOk(request.headers.get("origin"), request.url)) return json({ error: "not allowed" }, 403);
   const raw = await request.text();
   if (raw.length > 2000) return json({ error: "too big" }, 413);
   let body;
