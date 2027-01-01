@@ -3002,16 +3002,12 @@
     }
 
     // Copies of the same title that share a variant group (for example a clean copy and a damaged one).
-    // Returns null for a single listing, otherwise one short badge: BEST COPY, or DISCOUNTED COPY (why).
-    function copyWhy(item, best) {
+    // Returns null for a single listing, otherwise one short badge:
+    // BEST COPY, DISCOUNTED COPY (why) when the price is lower, or LESSER COPY (why) when the price is the same but it is worse.
+    function copyDamage(item) {
       const notes = String(item.condition_notes || "");
       const low = notes.toLowerCase();
-      if (/condition issues on disc|held pending disc resurfacing|needs repair/.test(low)) return "disc needs repair";
-      const parts = [];
-      const comp = (o) => String(o.completeness || "").trim();
-      if (comp(item) && comp(item).toLowerCase() !== comp(best).toLowerCase()) {
-        parts.push(comp(item).replace(/^case,\s*/i, "").replace(/^cartridge only$/i, "cart only").toLowerCase());
-      }
+      if (/condition issues on disc|held pending disc resurfacing|needs repair/.test(low)) return ["disc needs repair"];
       const adjectives = [
         [/missing|replaced|paper label/, "missing"], [/torn|tear|rip/, "torn"], [/crack/, "cracked"], [/split/, "split"],
         [/peel/, "peeling"], [/flak/, "flaking"], [/chip/, "chipped"], [/dent|crush/, "dented"], [/creas/, "creased"],
@@ -3027,18 +3023,32 @@
         const phrase = hit[1] + (subj ? " " + subj[0] : "");
         if (!damage.includes(phrase)) damage.push(phrase);
       });
-      return parts.concat(damage.slice(0, 2)).join(", ");
+      return damage;
+    }
+
+    function copyWhy(item, best) {
+      const parts = [];
+      const comp = (o) => String(o.completeness || "").trim();
+      if (comp(item) && comp(item).toLowerCase() !== comp(best).toLowerCase()) {
+        parts.push(comp(item).replace(/^case,\s*/i, "").replace(/^cartridge only$/i, "cart only").toLowerCase());
+      }
+      const dmg = copyDamage(item);
+      if (dmg[0] === "disc needs repair") return "disc needs repair";
+      return parts.concat(dmg.slice(0, 2)).join(", ");
     }
 
     function copyGroupInfo(item, all) {
       if (!item.variant_group) return null;
       const same = all.filter((o) => o.variant_group === item.variant_group);
       if (same.length < 2) return null;
-      const noted = (o) => (o.condition_notes ? 1 : 0);
-      const ranked = same.slice().sort((a, b) => Number(b.asking_price) - Number(a.asking_price) || noted(a) - noted(b));
-      const best = ranked[0].id === item.id;
-      const why = best ? "" : copyWhy(item, ranked[0]);
-      const label = best ? "BEST COPY" : why ? `DISCOUNTED COPY (${why})` : "DISCOUNTED COPY";
+      const dmgCount = (o) => copyDamage(o).length;
+      const ranked = same.slice().sort((a, b) => Number(b.asking_price) - Number(a.asking_price) || dmgCount(a) - dmgCount(b));
+      const top = ranked[0];
+      const samePrice = Number(item.asking_price) === Number(top.asking_price);
+      const best = samePrice && dmgCount(item) <= dmgCount(top) && String(item.completeness || "") === String(top.completeness || "");
+      const kind = best ? "BEST COPY" : samePrice ? "LESSER COPY" : "DISCOUNTED COPY";
+      const why = best ? "" : copyWhy(item, top);
+      const label = why ? `${kind} (${why})` : kind;
       const colour = best ? "#2f7d4f" : "#c2452f";
       const badge = `<span class="badge" style="background:${colour};color:#fff;">${escapeHtml(label)}</span>`;
       return { badge, line: "" };
