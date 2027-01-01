@@ -3005,8 +3005,11 @@
     // Returns null for a single listing, otherwise one short badge:
     // BEST COPY, DISCOUNTED COPY (why) when the price is lower, or LESSER COPY (why) when the price is the same but it is worse.
     function copyDamage(item) {
-      const notes = String(item.condition_notes || "");
-      const low = notes.toLowerCase();
+      return damageFromText(item.condition_notes);
+    }
+
+    function damageFromText(text) {
+      const low = String(text || "").toLowerCase();
       if (/condition issues on disc|held pending disc resurfacing|needs repair/.test(low)) return ["disc needs repair"];
       const adjectives = [
         [/missing|replaced|paper label/, "missing"], [/torn|tear|rip/, "torn"], [/crack/, "cracked"], [/split/, "split"],
@@ -3052,6 +3055,40 @@
       const colour = best ? "#2f7d4f" : "#c2452f";
       const badge = `<span class="badge" style="background:${colour};color:#fff;">${escapeHtml(label)}</span>`;
       return { badge, line: "" };
+    }
+
+    // A price cut is remembered in the private notes ("CUT approved ... 54.99 -> 44.99", "price cut 19.99 -> 14.99")
+    // or, on live listings, in previous_price. Show it on the row so anyone looking at the item sees it was already discounted.
+    function priceCutInfo(item, hasCopyBadge) {
+      const now = Number(item.asking_price);
+      const notes = String(item.internal_notes || "");
+      const re = /\bcut\b[^.]{0,90}?(\d+(?:\.\d{1,2})?)\s*(?:->|→|\bto\b)\s*(\d+(?:\.\d{1,2})?)([^.]{0,110})/gi;
+      const cuts = [];
+      let m;
+      while ((m = re.exec(notes))) {
+        const from = Number(m[1]), to = Number(m[2]);
+        if (from > to) cuts.push({ from, to, after: m[3] || "" });
+      }
+      let hit = null;
+      for (let i = cuts.length - 1; i >= 0; i--) {
+        if (cuts[i].to === now) { hit = Object.assign({}, cuts[i]); break; }
+      }
+      if (hit) {
+        // A chain of cuts (14.99 -> 9.99, then 9.99 -> 7.99): show the first price it started from.
+        for (let i = cuts.length - 1; i >= 0; i--) {
+          if (cuts[i].to === hit.from && cuts[i].from > hit.from) hit.from = cuts[i].from;
+        }
+      } else if (Number(item.previous_price) > now && now > 0) {
+        hit = { from: Number(item.previous_price), to: now, after: "" };
+      }
+      if (!hit) return null;
+      let why = "";
+      if (!hasCopyBadge) {
+        const dmg = damageFromText(item.condition_notes);
+        why = (dmg.length ? dmg : damageFromText(hit.after)).slice(0, 2).join(", ");
+      }
+      const label = `PRICE CUT $${hit.from.toFixed(2)} → $${hit.to.toFixed(2)}${why ? ` (${why})` : ""}`;
+      return `<span class="badge" style="background:#b8621b;color:#fff;">${escapeHtml(label)}</span>`;
     }
 
     // Which pile an item belongs to. Each held item is in exactly one of repair / photo / check / other.
@@ -3614,6 +3651,7 @@
           item.promo_at ? `<span class="badge badge-sale">SALE</span>` : "",
           item.on_hold_at ? `<span class="badge badge-${holdGroup(item)}">${holdReason(item).badge}</span>` : "",
           copyInfo ? copyInfo.badge : "",
+          priceCutInfo(item, !!copyInfo) || "",
         ].join(" ");
         const conditionTag = [item.condition_grade, item.completeness].filter(Boolean).join(", ");
         const costLabel =
