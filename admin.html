@@ -3002,27 +3002,32 @@
     }
 
     // Copies of the same title that share a variant group (for example a clean copy and a damaged one).
-    // Returns null for a single listing, otherwise one badge: BEST COPY, or DISCOUNTED COPY (short reason).
+    // Returns null for a single listing, otherwise one short badge: BEST COPY, or DISCOUNTED COPY (why).
     function copyWhy(item, best) {
+      const notes = String(item.condition_notes || "");
+      const low = notes.toLowerCase();
+      if (/condition issues on disc|held pending disc resurfacing|needs repair/.test(low)) return "disc needs repair";
+      const parts = [];
       const comp = (o) => String(o.completeness || "").trim();
       if (comp(item) && comp(item).toLowerCase() !== comp(best).toLowerCase()) {
-        return comp(item).replace(/^case,\s*/i, "").toLowerCase();
+        parts.push(comp(item).replace(/^case,\s*/i, "").replace(/^cartridge only$/i, "cart only").toLowerCase());
       }
-      const n = String(item.condition_notes || "").toLowerCase();
-      if (/label/.test(n)) {
-        if (/missing|replaced|handwritten|paper label/.test(n)) return "missing label";
-        if (/torn|tear|rip/.test(n)) return "torn label";
-        if (/worn|peel|stain|fade|scuff|scratch/.test(n)) return "worn label";
-        return "label damage";
-      }
-      if (/crack/.test(n)) return "cracked";
-      if (/dent|crush/.test(n)) return "dented box";
-      if (/tear|torn|rip/.test(n)) return "torn";
-      if (/tape/.test(n)) return "tape marks";
-      if (/stain|water|mold|mildew/.test(n)) return "stained";
-      if (/scratch/.test(n)) return "scratched";
-      if (/missing/.test(n)) return "missing piece";
-      return n ? "see condition" : "";
+      const adjectives = [
+        [/missing|replaced|paper label/, "missing"], [/torn|tear|rip/, "torn"], [/crack/, "cracked"], [/split/, "split"],
+        [/peel/, "peeling"], [/flak/, "flaking"], [/chip/, "chipped"], [/dent|crush/, "dented"], [/creas/, "creased"],
+        [/yellow/, "yellowed"], [/stain/, "stained"], [/fade/, "faded"], [/worn/, "worn"], [/scuff/, "scuffed"],
+        [/scratch/, "scratched"], [/tape/, "taped"],
+      ];
+      const subjects = [["spine label", /spine label/], ["label", /label|artwork/], ["shell", /shell/], ["case", /\bcase\b/], ["box", /\bbox\b/], ["manual", /manual/], ["insert", /insert/], ["disc", /disc/], ["cover", /cover|sleeve/]];
+      const damage = [];
+      low.split(/[.;!]\s+|\.$|,\s+and\s+/).forEach((piece) => {
+        const hit = adjectives.find(([re]) => re.test(piece));
+        if (!hit) return;
+        const subj = subjects.find(([, re]) => re.test(piece));
+        const phrase = hit[1] + (subj ? " " + subj[0] : "");
+        if (!damage.includes(phrase)) damage.push(phrase);
+      });
+      return parts.concat(damage.slice(0, 2)).join(", ");
     }
 
     function copyGroupInfo(item, all) {
@@ -3035,8 +3040,7 @@
       const why = best ? "" : copyWhy(item, ranked[0]);
       const label = best ? "BEST COPY" : why ? `DISCOUNTED COPY (${why})` : "DISCOUNTED COPY";
       const colour = best ? "#2f7d4f" : "#c2452f";
-      const tip = best ? `Best of ${ranked.length} copies of this title` : `Discounted copy. Best copy is ${money(Number(ranked[0].asking_price))}.${item.condition_notes ? " " + item.condition_notes : ""}`;
-      const badge = `<span class="badge" title="${escapeHtml(tip)}" style="background:${colour};color:#fff;">${escapeHtml(label)}</span>`;
+      const badge = `<span class="badge" style="background:${colour};color:#fff;">${escapeHtml(label)}</span>`;
       return { badge, line: "" };
     }
 
