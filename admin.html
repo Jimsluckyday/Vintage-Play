@@ -3002,26 +3002,42 @@
     }
 
     // Copies of the same title that share a variant group (for example a clean copy and a damaged one).
-    // Returns null for a single listing, otherwise a badge plus a line that says which copy this row is.
+    // Returns null for a single listing, otherwise one badge: BEST COPY, or DISCOUNTED COPY (short reason).
+    function copyWhy(item, best) {
+      const comp = (o) => String(o.completeness || "").trim();
+      if (comp(item) && comp(item).toLowerCase() !== comp(best).toLowerCase()) {
+        return comp(item).replace(/^case,\s*/i, "").toLowerCase();
+      }
+      const n = String(item.condition_notes || "").toLowerCase();
+      if (/label/.test(n)) {
+        if (/missing|replaced|handwritten|paper label/.test(n)) return "missing label";
+        if (/torn|tear|rip/.test(n)) return "torn label";
+        if (/worn|peel|stain|fade|scuff|scratch/.test(n)) return "worn label";
+        return "label damage";
+      }
+      if (/crack/.test(n)) return "cracked";
+      if (/dent|crush/.test(n)) return "dented box";
+      if (/tear|torn|rip/.test(n)) return "torn";
+      if (/tape/.test(n)) return "tape marks";
+      if (/stain|water|mold|mildew/.test(n)) return "stained";
+      if (/scratch/.test(n)) return "scratched";
+      if (/missing/.test(n)) return "missing piece";
+      return n ? "see condition" : "";
+    }
+
     function copyGroupInfo(item, all) {
       if (!item.variant_group) return null;
       const same = all.filter((o) => o.variant_group === item.variant_group);
       if (same.length < 2) return null;
       const noted = (o) => (o.condition_notes ? 1 : 0);
       const ranked = same.slice().sort((a, b) => Number(b.asking_price) - Number(a.asking_price) || noted(a) - noted(b));
-      const rank = ranked.findIndex((o) => o.id === item.id) + 1;
-      const n = ranked.length;
-      const best = rank === 1;
-      const label = n === 2 ? (best ? "BEST COPY" : "LESSER COPY") : `COPY ${rank} OF ${n}`;
+      const best = ranked[0].id === item.id;
+      const why = best ? "" : copyWhy(item, ranked[0]);
+      const label = best ? "BEST COPY" : why ? `DISCOUNTED COPY (${why})` : "DISCOUNTED COPY";
       const colour = best ? "#2f7d4f" : "#c2452f";
-      const badge = `<span class="badge" style="background:${colour};color:#fff;">${label}</span>`;
-      const others = ranked.filter((o) => o.id !== item.id).map((o) => money(Number(o.asking_price))).join(", ");
-      const why = item.condition_notes ? ` What is different about this copy: ${item.condition_notes}` : "";
-      const text = best
-        ? `${n} copies of this title are listed. This is the best copy (${money(Number(item.asking_price))}). Other copies: ${others}.`
-        : `${n} copies of this title are listed. This is a lesser copy (${money(Number(item.asking_price))}; the best copy is ${money(Number(ranked[0].asking_price))}). Photograph THIS one, not the best copy.${why}`;
-      const line = `<div class="meta" style="font-weight:700;color:${colour};">${escapeHtml(text)}</div>`;
-      return { badge, line };
+      const tip = best ? `Best of ${ranked.length} copies of this title` : `Discounted copy. Best copy is ${money(Number(ranked[0].asking_price))}.${item.condition_notes ? " " + item.condition_notes : ""}`;
+      const badge = `<span class="badge" title="${escapeHtml(tip)}" style="background:${colour};color:#fff;">${escapeHtml(label)}</span>`;
+      return { badge, line: "" };
     }
 
     // Which pile an item belongs to. Each held item is in exactly one of repair / photo / check / other.
