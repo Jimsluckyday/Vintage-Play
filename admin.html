@@ -3001,6 +3001,29 @@
       return { badge: "ON HOLD", text: cond ? `Held: ${cond}` : "Held: needs repair or testing (use Release Hold when it is ready)." };
     }
 
+    // Copies of the same title that share a variant group (for example a clean copy and a damaged one).
+    // Returns null for a single listing, otherwise a badge plus a line that says which copy this row is.
+    function copyGroupInfo(item, all) {
+      if (!item.variant_group) return null;
+      const same = all.filter((o) => o.variant_group === item.variant_group);
+      if (same.length < 2) return null;
+      const noted = (o) => (o.condition_notes ? 1 : 0);
+      const ranked = same.slice().sort((a, b) => Number(b.asking_price) - Number(a.asking_price) || noted(a) - noted(b));
+      const rank = ranked.findIndex((o) => o.id === item.id) + 1;
+      const n = ranked.length;
+      const best = rank === 1;
+      const label = n === 2 ? (best ? "BEST COPY" : "LESSER COPY") : `COPY ${rank} OF ${n}`;
+      const colour = best ? "#2f7d4f" : "#c2452f";
+      const badge = `<span class="badge" style="background:${colour};color:#fff;">${label}</span>`;
+      const others = ranked.filter((o) => o.id !== item.id).map((o) => money(Number(o.asking_price))).join(", ");
+      const why = item.condition_notes ? ` What is different about this copy: ${item.condition_notes}` : "";
+      const text = best
+        ? `${n} copies of this title are listed. This is the best copy (${money(Number(item.asking_price))}). Other copies: ${others}.`
+        : `${n} copies of this title are listed. This is a lesser copy (${money(Number(item.asking_price))}; the best copy is ${money(Number(ranked[0].asking_price))}). Photograph THIS one, not the best copy.${why}`;
+      const line = `<div class="meta" style="font-weight:700;color:${colour};">${escapeHtml(text)}</div>`;
+      return { badge, line };
+    }
+
     // Which pile an item belongs to. Each held item is in exactly one of repair / photo / check / other.
     function holdGroup(item) {
       if (!item.on_hold_at) return null;
@@ -3558,8 +3581,11 @@
           item.featured_at ? `<span class="badge badge-new">NEW</span>` : "",
           item.promo_at ? `<span class="badge badge-sale">SALE</span>` : "",
           item.on_hold_at ? `<span class="badge badge-${holdGroup(item)}">${holdReason(item).badge}</span>` : "",
+          copyInfo ? copyInfo.badge : "",
         ].join(" ");
         const conditionTag = [item.condition_grade, item.completeness].filter(Boolean).join(", ");
+        // Several copies of one title share a variant group. Say clearly which row is the best copy and which is the lesser one.
+        const copyInfo = copyGroupInfo(item, items);
         const costLabel =
           item.cost_basis !== null && item.cost_basis !== undefined
             ? `Cost ${money(Number(item.cost_basis))}`
@@ -3569,6 +3595,7 @@
           <div class="info">
             <h4>${escapeHtml(item.title)} <span class="meta">(${categoryLabel(item.category)}${itemTypeLabel(item) ? ` &rsaquo; <strong>${escapeHtml(itemTypeLabel(item))}</strong>` : ""}${subcatLabelHtml(item)})</span> ${badges}</h4>
             <div class="meta" style="font-weight:600;color:#333;">${conditionTag ? escapeHtml(conditionTag) : "No condition set"}${item.variant_group ? ` &middot; group: ${escapeHtml(item.variant_group)}` : ""}${item.condition_notes ? ` &mdash; ${escapeHtml(item.condition_notes)}` : ""}</div>
+            ${copyInfo ? copyInfo.line : ""}
             ${item.on_hold_at ? `<div class="meta" style="font-weight:600;color:#a33;">${escapeHtml(holdReason(item).text)}</div>` : ""}
             <div class="meta">${money(Number(item.asking_price))} &middot; ${costLabel}${item.tote ? ` &middot; <strong>${escapeHtml(item.tote)}</strong>` : ""} &middot; Qty ${item.quantity} &middot; ${item.status}${item.price_checked_at ? ` &middot; Price checked ${new Date(item.price_checked_at).toLocaleDateString()}` : ""}</div>
             <div class="btn-row">
