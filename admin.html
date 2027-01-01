@@ -3577,6 +3577,8 @@
         const row = document.createElement("div");
         row.className = `item-row${item.on_hold_at ? ` hold-${holdGroup(item)}` : ""}`;
         const photo = item.photo_urls && item.photo_urls[0];
+        // Several copies of one title share a variant group. Say clearly which row is the best copy and which is the lesser one.
+        const copyInfo = copyGroupInfo(item, items);
         const badges = [
           item.featured_at ? `<span class="badge badge-new">NEW</span>` : "",
           item.promo_at ? `<span class="badge badge-sale">SALE</span>` : "",
@@ -3584,8 +3586,6 @@
           copyInfo ? copyInfo.badge : "",
         ].join(" ");
         const conditionTag = [item.condition_grade, item.completeness].filter(Boolean).join(", ");
-        // Several copies of one title share a variant group. Say clearly which row is the best copy and which is the lesser one.
-        const copyInfo = copyGroupInfo(item, items);
         const costLabel =
           item.cost_basis !== null && item.cost_basis !== undefined
             ? `Cost ${money(Number(item.cost_basis))}`
